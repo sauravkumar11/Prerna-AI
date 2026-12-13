@@ -6,6 +6,39 @@ cause (what was actually wrong) and the fix — not just "fixed a bug."
 
 ---
 
+## Prerna Core v1.3 — World State
+
+Scope: introduce an event-driven, thread-safe, in-memory **World State** layer
+(`agent/world_state.py`) powered by `v1.2`'s Event Bus, while keeping
+`agent/session.py`, `agent/planner.py`, and `agent/executor.py` fully backward
+compatible.
+
+### What was added
+- **`agent/world_state.py`** — `WorldStateStore`, `get_world_state()`,
+  `reset_world_state()`:
+  - Thread-safe (`threading.RLock`) transient snapshot of live environment state:
+    `active_window`, `focus`, `media`, `artifacts`, `tasks`, `voice`, and `meta`.
+  - `snapshot()` returns a deep copy so callers cannot mutate internal state.
+  - `observe_active_window()` tracks focused window changes and emits
+    `EventType.APPLICATION_FOCUSED` only when the window actually changes.
+  - Subscribes to `USER_COMMAND`, `PLAN_CREATED`, `TOOL_EXECUTED`,
+    `TOOL_FAILED`, `TASK_COMPLETED`, `APPLICATION_FOCUSED`, `BROWSER_OPENED`,
+    `VOICE_STARTED`, `VOICE_STOPPED`, and `MEMORY_UPDATED`.
+- **Additive Event Bus & API wiring:**
+  - `agent/planner.py`: publishes `EventType.PLAN_CREATED` and accepts optional
+    `world_state` context.
+  - `agent/executor.py`: publishes `EventType.TOOL_EXECUTED`,
+    `EventType.TOOL_FAILED`, and `EventType.TASK_COMPLETED` alongside existing
+    `session` tracking.
+  - `agent/context.py` & `agent/goal_loop.py`: observe the active window and
+    pass `world_state` snapshot into planning context.
+  - `app/api/health.py`: includes `world_state` summary in `GET /health`.
+  - `app/api/chat.py`: exposes token-protected `GET /state` returning the live
+    `WorldStateStore.snapshot()`.
+- **Tests:** `backend/tests/test_world_state.py`.
+
+---
+
 ## First-run fixes: missing memory.json, silent PLAYFUL voice, TTS outage fallback
 
 **Symptom (from a real Windows startup log):**

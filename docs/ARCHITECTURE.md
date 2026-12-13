@@ -2,7 +2,7 @@
 
 Current Version
 
-Prerna Core v1.2
+Prerna Core v1.3 (World State)
 
 ## Philosophy
 
@@ -110,6 +110,23 @@ these are future versions, not oversights):
   to anything yet — only the one Planner → Executor path above.
 - The event types beyond `USER_COMMAND` (`PLAN_CREATED`, `TOOL_EXECUTED`,
   etc.) are defined, not wired to anything — a future version's job.
+
+---
+
+## World State (v1.3 — event-driven live desktop & task model)
+
+`agent/world_state.py` maintains a thread-safe, transient `WorldStateStore`
+updated reactively via the `v1.2` Event Bus:
+
+- `planner.plan()` publishes `USER_COMMAND` and `PLAN_CREATED`.
+- `executor.execute_step()` / `execute_plan()` publish `TOOL_EXECUTED`,
+  `TOOL_FAILED`, and `TASK_COMPLETED`.
+- `context.get_planner_context()` observes the focused OS window via
+  `observe_active_window()` (emitting `APPLICATION_FOCUSED` on change) and
+  provides `world_state` alongside `session` for backward compatibility.
+- `GET /health` reports a lightweight `world_state` summary, and `GET /state`
+  (token-protected when `PRERNA_API_TOKEN` is set) returns the deep-copied
+  snapshot.
 
 ---
 

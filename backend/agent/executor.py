@@ -36,8 +36,9 @@ from agent.registry import ToolResult, call_handler
 from agent.validation import validate
 from agent.verification import run_with_verification
 from agent import session
+from agent.world_state import get_world_state
 from agent.event_bus import get_event_bus
-from agent.events import EventType
+from agent.events import Event, EventType
 from memory.memory_manager import log_activity
 from utils.logger import get_logger
 
@@ -51,6 +52,7 @@ def _on_user_command(event) -> None:
 
 
 get_event_bus().subscribe(EventType.USER_COMMAND, _on_user_command)
+get_world_state()  # ensure World State subscribes to Event Bus before tool execution
 
 
 def execute_step(step: Dict[str, Any], confirmed: bool = False) -> ToolResult:
@@ -109,6 +111,22 @@ def execute_step(step: Dict[str, Any], confirmed: bool = False) -> ToolResult:
 
     session.update_from_action(outcome.tool_name, outcome.action_name, args, result)
 
+    event_type = EventType.TOOL_EXECUTED if result.success else EventType.TOOL_FAILED
+    get_event_bus().publish(
+        Event(
+            event_type,
+            payload={
+                "tool": outcome.tool_name,
+                "action": outcome.action_name,
+                "args": args,
+                "success": result.success,
+                "message": result.message,
+                "data": result.data,
+            },
+            source="executor",
+        )
+    )
+
     return result
 
 
@@ -162,6 +180,13 @@ def execute_plan(steps: List[Dict[str, Any]], confirmed: bool = False) -> ToolRe
     overall_success = all(ok for _, ok in executed) if executed else True
     if is_multi_step:
         session.finish_task(task_description, success=overall_success)
+        get_event_bus().publish(
+            Event(
+                EventType.TASK_COMPLETED,
+                payload={"task": task_description, "success": overall_success, "steps": executed},
+                source="executor",
+            )
+        )
 
     if not messages:
         return ToolResult(True, "", data={"is_chat": True})

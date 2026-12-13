@@ -188,8 +188,24 @@ def _build_prompt(
     recent_turns: List[Dict[str, Any]],
     active_window: Dict[str, Any] | None = None,
     session_state: Dict[str, Any] | None = None,
+    world_state: Dict[str, Any] | None = None,
 ) -> str:
     tools_description = describe_tools()
+    state_block = _format_session_state(session_state)
+    if world_state:
+        last_action = (world_state.get("tasks") or {}).get("last_action")
+        media = world_state.get("media") or {}
+        extra_lines = []
+        if media.get("state") and media.get("song"):
+            extra_lines.append(f"Media playback state: {media['song']} ({media['state']})")
+        if last_action:
+            outcome = "succeeded" if last_action.get("success") else "failed"
+            extra_lines.append(
+                f"Last executed tool: {last_action.get('tool')}.{last_action.get('action')} ({outcome})"
+            )
+        if extra_lines:
+            extra = "\n".join(extra_lines)
+            state_block = extra if state_block.startswith("(nothing") else f"{state_block}\n{extra}"
 
     return f"""
 You are an AI planner.
@@ -212,7 +228,7 @@ Currently focused window on screen (use this for context, e.g. resolving
 What Prerna is currently doing (use this to resolve bare follow-ups like
 "pause it", "next one", "reply okay to her", "increase the volume", "add
 another file there" — these refer to THIS, not the conversation text):
-{_format_session_state(session_state)}
+{state_block}
 
 Recent conversation (most recent last - use this to resolve follow-ups like
 "play first video" or "do that again" that don't repeat earlier context):
@@ -279,14 +295,18 @@ def plan(
     recent_turns: List[Dict[str, Any]] = None,
     active_window: Dict[str, Any] = None,
     session_state: Dict[str, Any] = None,
+    world_state: Dict[str, Any] = None,
 ) -> List[Dict[str, Any]]:
     # v1.2 Event Bus: pure additive side effect, no impact on control flow
     # or return value below. See module docstring.
-    get_event_bus().publish(
+    bus = get_event_bus()
+    bus.publish(
         Event(EventType.USER_COMMAND, payload={"message": user_message}, source="planner")
     )
 
-    prompt = _build_prompt(user_message, contacts, recent_turns or [], active_window, session_state)
+    prompt = _build_prompt(
+        user_message, contacts, recent_turns or [], active_window, session_state, world_state
+    )
 
     response = model.generate_content(prompt, generation_config={"temperature": GEMINI_PLAN_TEMPERATURE})
 
@@ -316,4 +336,12 @@ def plan(
         step.setdefault("reason", "")
         steps.append(step)
 
-    return steps or [{"tool": "chat", "args": {}, "reason": "No usable steps parsed; defaulting to chat."}]
+    final_steps = steps or [{"tool": "chat", "args": {}, "reason": "No usable steps parsed; defaulting to chat."}]
+    bus.publish(
+        Event(
+            EventType.PLAN_CREATED,
+            payload={"steps": final_steps, "step_count": len(final_steps)},
+            source="planner",
+        )
+    )
+    return final_steps

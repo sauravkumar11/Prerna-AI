@@ -59,12 +59,21 @@ def _check_memory_dir() -> dict:
         return {"status": "error", "detail": str(exc)}
 
 
+def _check_world_state() -> dict:
+    try:
+        from agent.world_state import get_world_state
+        return get_world_state().health_summary()
+    except Exception as exc:
+        return {"status": "error", "detail": str(exc)}
+
+
 @router.get("/health")
 def health():
     checks = {
         "gemini": _check_gemini_configured(),
         "chrome_session": _check_chrome_session(),
         "memory": _check_memory_dir(),
+        "world_state": _check_world_state(),
     }
     overall_ok = all(
         c.get("status") in ("ready", "ok", "attached", "not_started")

@@ -191,9 +191,11 @@ class TestPlanner:
             steps = planner.plan("volume up", model, {"Mom": "Mom"}, [{"role": "user", "content": "hey"}])
 
         assert steps == [{"tool": "volume", "args": {"action": "up"}, "reason": ""}]
-        assert len(published) == 1
+        assert len(published) == 2
         assert published[0].event_type == EventType.USER_COMMAND
         assert published[0].payload == {"message": "volume up"}
+        assert published[1].event_type == EventType.PLAN_CREATED
+        assert published[1].payload["step_count"] == 1
 
     def test_plan_accepts_bare_dict_and_filters_invalid_entries(self):
         bus = MagicMock()
