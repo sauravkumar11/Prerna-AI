@@ -50,6 +50,7 @@ class TestSafePathSpecialFolders:
         result = file_tool._safe_path(abs_path)
         assert result == Path(abs_path).resolve()
 
+    @pytest.mark.skipif(sys.platform != "win32", reason="drive roots like C:\\ only exist on Windows")
     def test_drive_root_still_rejected(self):
         with pytest.raises(ValueError):
             file_tool._safe_path("C:\\")

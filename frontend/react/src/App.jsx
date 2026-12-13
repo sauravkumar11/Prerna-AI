@@ -141,11 +141,15 @@ export default function App() {
     let sendText = text;
     let confirmed = false;
     let confirmedStep = null;
+    let confirmationToken = null;
     if (pendingConfirmationRef.current) {
       if (isAffirmative(text)) {
         sendText = pendingConfirmationRef.current.originalText;
         confirmed = true;
         confirmedStep = pendingConfirmationRef.current.step || null;
+        // Single-use token issued by the server with the prompt - without it
+        // the backend ignores `confirmed`, so the action asks again.
+        confirmationToken = pendingConfirmationRef.current.token || null;
       }
       pendingConfirmationRef.current = null;
     }
@@ -170,7 +174,7 @@ export default function App() {
     };
 
     try {
-      const response = await sendCommand(sendText, conversationHistory.current, confirmed, confirmedStep);
+      const response = await sendCommand(sendText, conversationHistory.current, confirmed, confirmedStep, confirmationToken);
 
       if (cancelledRef.current || requestId !== requestIdRef.current) return;
 
@@ -184,6 +188,7 @@ export default function App() {
         pendingConfirmationRef.current = {
           originalText: sendText,
           step: response.pending_step || null,
+          token: response.confirmation_token || null,
         };
       }
 

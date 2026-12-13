@@ -43,6 +43,11 @@ class ChatRequest(BaseModel):
     # notably silently rerouting to "chat" instead of re-selecting the
     # same tool action, several turns after the user already said yes.
     confirmed_step: Optional[Dict[str, Any]] = Field(None, description="Confirmed execution step")
+    # Security: `confirmed` / `confirmed_step` are only CLAIMS by the client.
+    # They are honoured solely when accompanied by the single-use token the
+    # server issued with the "Are you sure?" prompt (see app/confirmations.py);
+    # the step that actually runs is the one the server stored, not this one.
+    confirmation_token: Optional[str] = Field(None, max_length=200, description="Single-use token from the confirmation prompt")
 
     @field_validator("message")
     @classmethod
@@ -70,9 +75,16 @@ class TTSRequest(BaseModel):
     @classmethod
     def validate_emotion(cls, v: str) -> str:
         """Validate emotion is a supported value"""
+        # Must include every tag the persona prompt and voice.tts.EMOTION_STYLES
+        # use (PLAYFUL, CARING, SHY, ...). The whitelist added in 5eadf3c left
+        # them out, so /tts answered 422 and those replies - e.g. the wake-word
+        # "Haan Saurav?" - lost their voice. voice/tts.py itself is unchanged:
+        # same Neerja voice, same per-emotion rate/pitch as before.
+        # tests/test_tts_emotions.py keeps this set in sync with EMOTION_STYLES.
         valid_emotions = {
             "CALM", "HAPPY", "SAD", "ANGRY", "SURPRISED",
-            "EXCITED", "FEARFUL", "DISGUSTED", "NEUTRAL"
+            "EXCITED", "FEARFUL", "DISGUSTED", "NEUTRAL",
+            "PLAYFUL", "CARING", "SHY",
         }
         v_upper = v.upper()
         if v_upper not in valid_emotions:

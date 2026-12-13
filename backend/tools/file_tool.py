@@ -95,6 +95,57 @@ def _safe_path(path: str) -> Path:
     return resolved
 
 
+# Special folders that must never be deleted wholesale (or via a parent).
+_PROTECTED_FOLDER_KEYS = (
+    "desktop", "downloads", "documents", "pictures", "videos", "music",
+    "appdata_roaming", "appdata_local",
+)
+_PROTECTED_ENV_VARS = ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData")
+
+
+def _protected_roots() -> List[Path]:
+    """Folders `delete` must refuse to remove: the user's home, their special
+    folders (Desktop, Documents, ... - wherever OneDrive put them) and the
+    Windows/program directories."""
+    roots: List[Path] = [Path.home()]
+    for key in _PROTECTED_FOLDER_KEYS:
+        folder = get_special_folder(key)
+        if folder is not None:
+            roots.append(folder)
+    for var in _PROTECTED_ENV_VARS:
+        value = os.environ.get(var)
+        if value:
+            roots.append(Path(value))
+    resolved: List[Path] = []
+    for root in roots:
+        try:
+            resolved.append(root.resolve())
+        except OSError:
+            resolved.append(root)
+    return resolved
+
+
+def _same_path(a: Path, b: Path) -> bool:
+    return os.path.normcase(str(a)) == os.path.normcase(str(b))
+
+
+def _protected_reason(target: Path) -> Optional[str]:
+    """Why `target` may not be deleted, or None if it's fine. A path is
+    protected if it IS a protected root or CONTAINS one (e.g. C:\\Users)."""
+    for root in _protected_roots():
+        if _same_path(target, root):
+            return f"{target} is one of your main folders"
+        if any(_same_path(target, parent) for parent in root.parents):
+            return f"{target} contains your main folders ({root})"
+    return None
+
+
+def _final_destination(source: Path, destination: Path) -> Path:
+    """Where `source` will actually land: INSIDE `destination` when that is an
+    existing folder (shutil.move/copy semantics), otherwise AT `destination`."""
+    return destination / source.name if destination.is_dir() else destination
+
+
 def _resolve_existing(path: str) -> Path:
     """Resolve a path for *opening* an existing file/folder.
 
@@ -125,6 +176,13 @@ def _resolve_existing(path: str) -> Path:
 @action("file", "create", "Create a new file with optional content.", required_args=["path"], tool_description=TOOL_DESCRIPTION)
 def create_file(path: str, content: str = "") -> ToolResult:
     target = _safe_path(path)
+    if target.exists():
+        # write_text() would silently truncate the existing file.
+        return ToolResult(
+            False,
+            f"{target.name} already exists, so I didn't overwrite it. "
+            "Pick another name, or ask me to append to it.",
+        )
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
     return ToolResult(True, f"Created file: {target}", speech=f"Created {target.name}.")
@@ -162,6 +220,9 @@ def create_folder(path: str) -> ToolResult:
 @action("file", "delete", "Delete a file or folder.", required_args=["path"], dangerous=True)
 def delete_path(path: str) -> ToolResult:
     target = _safe_path(path)
+    reason = _protected_reason(target)
+    if reason:
+        return ToolResult(False, f"I won't delete that: {reason}.")
     if target.is_dir():
         shutil.rmtree(target)
     else:
@@ -191,7 +252,13 @@ def open_shortcut(name: str) -> ToolResult:
 @action("file", "rename", "Rename a file or folder.", required_args=["path", "new_name"])
 def rename_path(path: str, new_name: str) -> ToolResult:
     target = _safe_path(path)
+    # A bare name only: no separators of either style (this runs on Windows, but
+    # keep the rule platform-independent) and no ":" (drive letters / NTFS streams).
+    if any(ch in new_name for ch in "/\\:") or new_name.strip() in ("", ".", ".."):
+        return ToolResult(False, "Give me just the new name, not a path. Use move to relocate it.")
     destination = target.parent / new_name
+    if destination.exists():
+        return ToolResult(False, f"{new_name} already exists, so I didn't rename over it.")
     target.rename(destination)
     return ToolResult(True, f"Renamed to {destination.name}.")
 
@@ -200,6 +267,9 @@ def rename_path(path: str, new_name: str) -> ToolResult:
 def move_path(path: str, destination: str) -> ToolResult:
     target = _safe_path(path)
     dest = _safe_path(destination)
+    final = _final_destination(target, dest)
+    if final.exists():
+        return ToolResult(False, f"{final.name} already exists there, so I didn't overwrite it.")
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(target), str(dest))
     return ToolResult(True, f"Moved to {dest}.", speech=f"Moved it to {dest.name}.")
@@ -209,6 +279,11 @@ def move_path(path: str, destination: str) -> ToolResult:
 def copy_path(path: str, destination: str) -> ToolResult:
     target = _safe_path(path)
     dest = _safe_path(destination)
+    # copytree() puts a folder's contents AT `dest`; copy2() puts a file INSIDE
+    # `dest` when it is an existing folder.
+    final = dest if target.is_dir() else _final_destination(target, dest)
+    if final.exists():
+        return ToolResult(False, f"{final.name} already exists there, so I didn't overwrite it.")
     dest.parent.mkdir(parents=True, exist_ok=True)
     if target.is_dir():
         shutil.copytree(target, dest, dirs_exist_ok=True)

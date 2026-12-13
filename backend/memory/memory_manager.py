@@ -19,6 +19,7 @@ keep their original signatures and behavior. New functionality is additive.
 
 from __future__ import annotations
 
+import copy
 import json
 import threading
 from collections import deque
@@ -67,13 +68,38 @@ _LAST_EMOTION: str = "CALM"
 # Long-term memory (memory.json)
 # ==========================
 
+_DEFAULT_MEMORY: Dict[str, Any] = {"profile": {}, "habits": [], "preferences": {}, "contacts": {}}
+
+
+def _default_memory() -> Dict[str, Any]:
+    return copy.deepcopy(_DEFAULT_MEMORY)
+
+
 def load_memory() -> Dict[str, Any]:
     global _memory_cache
     with _cache_lock:
         if _memory_cache is not None:
             return _memory_cache
-    with open(MEMORY_FILE, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    try:
+        with open(MEMORY_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            raise ValueError("memory.json must contain a JSON object")
+    except FileNotFoundError:
+        # memory.json holds personal data and is gitignored, so a fresh
+        # checkout doesn't have one. Start empty; it's created on first save.
+        logger.info("memory.json not found - starting with empty memory.")
+        data = _default_memory()
+    except (json.JSONDecodeError, ValueError) as exc:
+        # Never crash every chat over an unreadable file, and never silently
+        # overwrite it either: move it aside so it can be inspected/recovered.
+        backup = MEMORY_FILE.with_name(f"memory.corrupt-{datetime.now():%Y%m%d-%H%M%S}.json")
+        try:
+            MEMORY_FILE.replace(backup)
+            logger.error("memory.json was unreadable (%s); moved to %s and started fresh.", exc, backup.name)
+        except OSError:
+            logger.error("memory.json was unreadable (%s); starting with empty memory.", exc)
+        data = _default_memory()
     with _cache_lock:
         _memory_cache = data
     return data

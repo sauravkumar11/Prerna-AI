@@ -198,6 +198,74 @@ except ImportError:
     edge_options_mod.Options = _StubOptions
     sys.modules["selenium.webdriver.edge.options"] = edge_options_mod
 
+    # tools/youtube_tool.py imports By / Keys / WebDriverWait / expected_conditions
+    # inside its functions, and tests patch "selenium.webdriver.support.ui.WebDriverWait",
+    # so those submodules must exist (and be reachable as attributes) in the stub too.
+    common_pkg = types.ModuleType("selenium.webdriver.common")
+    common_pkg.__path__ = []
+    sys.modules["selenium.webdriver.common"] = common_pkg
+    webdriver_mod.common = common_pkg
+
+    by_mod = types.ModuleType("selenium.webdriver.common.by")
+
+    class _By:  # pragma: no cover
+        ID = "id"
+        XPATH = "xpath"
+        LINK_TEXT = "link text"
+        PARTIAL_LINK_TEXT = "partial link text"
+        NAME = "name"
+        TAG_NAME = "tag name"
+        CLASS_NAME = "class name"
+        CSS_SELECTOR = "css selector"
+
+    by_mod.By = _By
+    sys.modules["selenium.webdriver.common.by"] = by_mod
+    common_pkg.by = by_mod
+
+    keys_mod = types.ModuleType("selenium.webdriver.common.keys")
+
+    class _Keys:  # pragma: no cover
+        ENTER = "\ue007"
+        RETURN = "\ue006"
+        ESCAPE = "\ue00c"
+        SPACE = "\ue00d"
+        TAB = "\ue004"
+        CONTROL = "\ue009"
+
+    keys_mod.Keys = _Keys
+    sys.modules["selenium.webdriver.common.keys"] = keys_mod
+    common_pkg.keys = keys_mod
+
+    support_pkg = types.ModuleType("selenium.webdriver.support")
+    support_pkg.__path__ = []
+    sys.modules["selenium.webdriver.support"] = support_pkg
+    webdriver_mod.support = support_pkg
+
+    support_ui_mod = types.ModuleType("selenium.webdriver.support.ui")
+
+    class _StubWebDriverWait:  # pragma: no cover - tests patch this
+        def __init__(self, driver, timeout, *args, **kwargs):
+            self.driver = driver
+            self.timeout = timeout
+
+        def until(self, method, message=""):
+            return method(self.driver)
+
+    support_ui_mod.WebDriverWait = _StubWebDriverWait
+    sys.modules["selenium.webdriver.support.ui"] = support_ui_mod
+    support_pkg.ui = support_ui_mod
+
+    support_ec_mod = types.ModuleType("selenium.webdriver.support.expected_conditions")
+    for _name in (
+        "presence_of_element_located",
+        "visibility_of_element_located",
+        "element_to_be_clickable",
+        "presence_of_all_elements_located",
+    ):
+        setattr(support_ec_mod, _name, lambda locator: (lambda driver: True))
+    sys.modules["selenium.webdriver.support.expected_conditions"] = support_ec_mod
+    support_pkg.expected_conditions = support_ec_mod
+
 
 # ── v1.1.1: Additional Fixtures for Enhanced Testing ─────────────────────────
 

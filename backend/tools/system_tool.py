@@ -216,7 +216,7 @@ _APP_PROCESS_HINTS: Dict[str, List[str]] = {
     "powershell": ["powershell.exe", "pwsh.exe"],
     "terminal": ["windowsterminal.exe", "wt.exe"],
     "spotify": ["spotify.exe"],
-    "whatsapp": ["whatsapp.exe"],
+    "whatsapp": ["whatsapp.exe", "whatsapp.root.exe"],
     "vscode": ["code.exe"],
     "vs code": ["code.exe"],
     "visual studio code": ["code.exe"],

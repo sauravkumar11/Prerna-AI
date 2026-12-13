@@ -24,7 +24,7 @@ def test_falls_back_to_search_dirs_for_a_bare_filename(tmp_path, monkeypatch):
 
     # Point the search dirs at our temp layout instead of the real
     # SCREENSHOT_DIR/Pictures/etc, so this test doesn't touch the real filesystem.
-    monkeypatch.setattr(file_tool, "_SEARCH_DIRS", [screenshots_dir, tmp_path / "nonexistent"])
+    monkeypatch.setattr(file_tool, "_search_dirs", lambda: [screenshots_dir, tmp_path / "nonexistent"])
 
     resolved = file_tool._resolve_existing("screenshot_20260719_100824.png")
     assert resolved == target
@@ -41,7 +41,7 @@ def test_falls_back_even_when_a_guessed_directory_prefix_was_given(tmp_path, mon
     photo = camera_roll / "WIN_20260719_photo.jpg"
     photo.write_bytes(b"fake jpg")
 
-    monkeypatch.setattr(file_tool, "_SEARCH_DIRS", [camera_roll])
+    monkeypatch.setattr(file_tool, "_search_dirs", lambda: [camera_roll])
 
     # The planner hallucinated a path with a real photo's folder but the
     # wrong/no filename — closest realistic case is a bare name that
@@ -51,7 +51,7 @@ def test_falls_back_even_when_a_guessed_directory_prefix_was_given(tmp_path, mon
 
 
 def test_returns_naive_path_unresolved_when_nothing_matches_anywhere(tmp_path, monkeypatch):
-    monkeypatch.setattr(file_tool, "_SEARCH_DIRS", [tmp_path / "empty"])
+    monkeypatch.setattr(file_tool, "_search_dirs", lambda: [tmp_path / "empty"])
     missing = tmp_path / "totally_missing.png"
     resolved = file_tool._resolve_existing(str(missing))
     assert resolved == missing
@@ -72,7 +72,8 @@ def test_known_limitation_a_bare_folder_name_guess_still_cannot_resolve(tmp_path
     camera_roll.mkdir(parents=True)
     (camera_roll / "an_actual_photo.jpg").write_bytes(b"data")
 
-    monkeypatch.setattr(file_tool, "_SEARCH_DIRS", [camera_roll])
+    monkeypatch.setattr(file_tool, "get_special_folder", lambda name: tmp_path / "empty_special" / name)
+    monkeypatch.setattr(file_tool, "_search_dirs", lambda: [camera_roll])
     resolved = file_tool._resolve_existing("Pictures\\Camera Roll")
     assert not resolved.exists()  # correctly still unresolved — this is NOT what fixes that bug
 
@@ -85,6 +86,6 @@ def test_search_order_prefers_earlier_directories(tmp_path, monkeypatch):
     (dir_a / "shared.txt").write_text("from a")
     (dir_b / "shared.txt").write_text("from b")
 
-    monkeypatch.setattr(file_tool, "_SEARCH_DIRS", [dir_a, dir_b])
+    monkeypatch.setattr(file_tool, "_search_dirs", lambda: [dir_a, dir_b])
     resolved = file_tool._resolve_existing("shared.txt")
     assert resolved == dir_a / "shared.txt"

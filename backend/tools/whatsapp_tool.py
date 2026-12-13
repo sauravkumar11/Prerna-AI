@@ -35,10 +35,13 @@ from whatsapp_actions import (
     unblock_contact as _unblock_contact,
     pin_chat as _pin_chat,
     unpin_chat as _unpin_chat,
+    read_messages as _read_messages,
+    has_unread_messages as _has_unread_messages,
 )
 
 TOOL_DESCRIPTION = (
-    "Control WhatsApp Desktop: open it, open a chat, send messages, make "
+    "Control WhatsApp Desktop: open it, open a chat, send messages, read "
+    "recent messages from a chat, check for unread messages, make "
     "voice/video calls, and manage a chat — archive, mute, delete, mark "
     "read/unread, pin/unpin, and block/unblock a contact."
 )
@@ -70,6 +73,31 @@ def open_chat(contact: str) -> ToolResult:
 def send_message(contact: str, message: str) -> ToolResult:
     success, result_message = _send_message(contact, message)
     return ToolResult(success, result_message)
+
+
+@action(
+    "whatsapp",
+    "read_messages",
+    "Read the last few messages from a contact's chat (e.g. 'check Mani's messages').",
+    required_args=["contact"],
+)
+def read_messages(contact: str, max_messages: int = 5) -> ToolResult:
+    try:
+        limit = max(1, min(20, int(max_messages)))
+    except (TypeError, ValueError):
+        limit = 5
+    success, message = _read_messages(contact, limit)
+    return ToolResult(success, message)
+
+
+@action(
+    "whatsapp",
+    "check_unread",
+    "Check whether there are any unread WhatsApp messages (e.g. 'read new messages').",
+)
+def check_unread() -> ToolResult:
+    success, message = _has_unread_messages()
+    return ToolResult(success, message)
 
 
 @action(

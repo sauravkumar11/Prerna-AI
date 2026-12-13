@@ -56,7 +56,13 @@ GEMINI_CHAT_TEMPERATURE: float = float(os.getenv("GEMINI_CHAT_TEMPERATURE", "0.6
 GEMINI_PLAN_TEMPERATURE: float = float(os.getenv("GEMINI_PLAN_TEMPERATURE", "0.0"))
 
 # ── Server ────────────────────────────────────────────────────────────────────
-HOST: str = os.getenv("HOST", "0.0.0.0")
+# Loopback by default: this backend can drive the whole desktop, so it must
+# not be reachable from other machines unless you opt in. If you set HOST to
+# something non-local (e.g. 0.0.0.0), ALSO set PRERNA_API_TOKEN - see
+# app/security.py.
+HOST: str = os.getenv("HOST", "127.0.0.1")
+# Optional shared secret required in the X-Prerna-Token header on /chat.
+API_TOKEN: str = os.getenv("PRERNA_API_TOKEN", "").strip()
 PORT: int = int(os.getenv("PORT", "8000"))
 RELOAD: bool = os.getenv("RELOAD", "true").lower() == "true"
 
