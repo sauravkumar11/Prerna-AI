@@ -18,6 +18,18 @@ Development follows an incremental architecture. Large rewrites are intentionall
 - Chrome session improvements
 - Health reporting
 
+### v1.2
+
+- Event Bus Foundation
+
+### v1.2.1
+
+- Windows Tool & Security Bug-Fix Release
+
+### v1.3
+
+- World State
+
 ---
 
 ## Next
@@ -33,14 +45,6 @@ Reliability & Type Safety
 ### v1.1.3
 
 Dependency Cleanup
-
-### v1.2
-
-Event Bus
-
-### v1.3
-
-World State
 
 ### v1.4
 

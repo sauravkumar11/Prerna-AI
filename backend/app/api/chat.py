@@ -16,6 +16,7 @@ from agent.predictor import predict
 from agent.context import get_planner_context, get_persona_context
 from agent.intent_gate import looks_like_tool_request
 from agent.instant_engine import match as instant_match
+from agent.world_state import get_world_state
 from app import confirmations
 from app.models import ChatRequest
 from app.persona import (
@@ -64,6 +65,12 @@ def _strip_memory_line(reply: str) -> tuple[str, str | None]:
     note = match.group(1).strip()
     cleaned = _MEMORY_LINE_REGEX.sub("", reply).strip()
     return cleaned, note
+
+
+@router.get("/state")
+def get_state():
+    """Return the current World State snapshot (protected by API token when enabled)."""
+    return get_world_state().snapshot()
 
 
 @router.post("/chat")
@@ -149,6 +156,7 @@ def chat(request: ChatRequest):
                 contacts      = planner_ctx["contacts"]
                 active_window = planner_ctx["active_window"]
                 session_state = planner_ctx["session"]
+                world_state   = planner_ctx.get("world_state")
                 persona_ctx   = get_persona_context()
                 recent_turns  = persona_ctx["recent_turns"]
 
@@ -181,10 +189,16 @@ def chat(request: ChatRequest):
                 # to the old direct plan()+execute_plan() call whenever the
                 # first attempt already succeeds (the common case).
                 with trace.stage("planner_and_execute"):
-                    tool_result = run_goal(
-                        user_message, model, contacts, recent_turns, active_window, session_state,
-                        confirmed=confirmed,
-                    )
+                    if world_state is not None:
+                        tool_result = run_goal(
+                            user_message, model, contacts, recent_turns, active_window, session_state,
+                            confirmed=confirmed, world_state=world_state,
+                        )
+                    else:
+                        tool_result = run_goal(
+                            user_message, model, contacts, recent_turns, active_window, session_state,
+                            confirmed=confirmed,
+                        )
             else:
                 with trace.stage("chat_plan_step"):
                     tool_result = execute_plan(

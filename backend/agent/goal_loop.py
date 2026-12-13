@@ -58,6 +58,7 @@ def run_goal(
     session_state: Optional[Dict[str, Any]],
     confirmed: bool = False,
     max_iterations: int = DEFAULT_MAX_ITERATIONS,
+    world_state: Optional[Dict[str, Any]] = None,
 ) -> ToolResult:
     """Plan + execute, retrying with re-planning on genuine failure.
 
@@ -80,7 +81,13 @@ def run_goal(
                 f"argument that avoids the same failure — don't just repeat it.]"
             )
 
-        steps = plan(message_for_planner, model, contacts, recent_turns, active_window, session_state)
+        if world_state is not None:
+            steps = plan(
+                message_for_planner, model, contacts, recent_turns, active_window, session_state,
+                world_state=world_state,
+            )
+        else:
+            steps = plan(message_for_planner, model, contacts, recent_turns, active_window, session_state)
         logger.debug("goal_loop attempt %d/%d plan: %s", attempt, max_iterations, steps)
 
         result = execute_plan(steps, confirmed=confirmed)

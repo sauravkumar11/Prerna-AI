@@ -17,6 +17,7 @@ from typing import Any, Dict, List
 from memory.memory_manager import get_context as _get_memory_context
 from memory import mood_state as _mood_state
 from agent.session import get_session_state
+from agent.world_state import get_world_state
 
 
 def _get_active_window() -> Dict[str, Any]:
@@ -33,14 +34,17 @@ def _get_active_window() -> Dict[str, Any]:
 
 def get_planner_context() -> Dict[str, Any]:
     """What the planner needs: contacts for entity resolution, a snapshot of
-    the currently focused window, and Prerna's own session state (current
-    app/song/chat/task) so follow-ups like "pause it" or "reply okay to her"
-    resolve against structured state instead of re-parsing recent prose."""
+    the currently focused window, Prerna's session state, and the v1.3 World
+    State snapshot."""
     ctx = _get_memory_context()
+    active_window = _get_active_window()
+    world_state = get_world_state()
+    world_state.observe_active_window(active_window)
     return {
         "contacts": ctx.get("contacts", {}),
-        "active_window": _get_active_window(),
+        "active_window": active_window,
         "session": get_session_state(),
+        "world_state": world_state.snapshot(),
     }
 
 
