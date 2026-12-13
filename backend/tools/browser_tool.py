@@ -63,6 +63,19 @@ def open_browser() -> ToolResult:
     return ToolResult(True, "Opening your browser.")
 
 
+# Names the shell-based fallback is allowed to launch (via `start`). The
+# value comes from THIS table, never from the request: `browser` originates
+# from user text / an LLM plan, so it must never reach a shell as-is
+# (e.g. "chrome & calc" used to run as two commands).
+_FALLBACK_LAUNCH_NAMES = {
+    "chrome": "chrome",
+    "edge": "msedge",
+    "brave": "brave",
+    "firefox": "firefox",
+    "opera": "opera",
+}
+
+
 @action("browser", "open_app", "Open a specific browser (chrome, edge, brave, firefox).", required_args=["browser"])
 def open_specific_browser(browser: str) -> ToolResult:
     key = browser.strip().lower()
@@ -73,13 +86,17 @@ def open_specific_browser(browser: str) -> ToolResult:
             return ToolResult(True, f"Opening {browser.title()}.")
         except FileNotFoundError:
             pass
-    # Fallback: let the OS pick, or just open the default browser.
-    try:
-        subprocess.Popen(key, shell=True)
-        return ToolResult(True, f"Opening {browser.title()}.")
-    except Exception:
-        webbrowser.open("https://google.com")
-        return ToolResult(True, f"Couldn't find {browser.title()} specifically, opened your default browser instead.")
+    # Fallback: only for known browser names, launched with an argument list
+    # (no shell parsing). Anything else opens the default browser instead.
+    launch_name = _FALLBACK_LAUNCH_NAMES.get(key)
+    if launch_name:
+        try:
+            subprocess.Popen(["cmd", "/c", "start", "", launch_name])
+            return ToolResult(True, f"Opening {browser.title()}.")
+        except Exception:
+            pass
+    webbrowser.open("https://google.com")
+    return ToolResult(True, f"Couldn't find {browser.title()} specifically, opened your default browser instead.")
 
 
 @action("browser", "open_site", "Open a known website by name.", required_args=["site"])

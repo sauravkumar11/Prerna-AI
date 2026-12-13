@@ -24,5 +24,7 @@ async def tts(request: TTSRequest):
         audio_bytes = await generate_audio_bytes(request.message, request.emotion)
         return Response(content=audio_bytes, media_type="audio/mpeg")
     except Exception as exc:
+        # Full detail stays in the server log; the client gets a stable,
+        # non-leaky message and can fall back to another voice.
         logger.exception("TTS error: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=503, detail="Text-to-speech is unavailable right now.")

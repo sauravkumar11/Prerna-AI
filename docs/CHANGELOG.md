@@ -6,6 +6,295 @@ cause (what was actually wrong) and the fix — not just "fixed a bug."
 
 ---
 
+## First-run fixes: missing memory.json, silent PLAYFUL voice, TTS outage fallback
+
+**Symptom (from a real Windows startup log):**
+`FileNotFoundError: ... memory/memory.json` on every chat request;
+`POST /tts` returned `422` for the wake-word reply ("Haan Saurav?") and other
+playful/caring/shy replies; and when the Edge TTS service answered `403`,
+`/tts` returned a raw `500` and Prerna went silent.
+
+**Root cause:** `memory.json` is gitignored (personal data) so a fresh checkout
+has none, and `load_memory()` assumed it existed. The emotion whitelist added
+to `TTSRequest` in 5eadf3c omitted PLAYFUL, CARING and SHY (all defined in
+`voice.tts.EMOTION_STYLES`), so those replies were rejected. `/tts` had no
+degraded mode.
+
+**Fix:**
+- `load_memory()` starts with empty memory when the file is missing; an
+  unreadable/non-object file is moved to `memory.corrupt-<timestamp>.json`
+  (gitignored) instead of crashing or being overwritten.
+- PLAYFUL / CARING / SHY are accepted again (unknown values still rejected).
+  `voice/tts.py` is unchanged: same en-IN-NeerjaNeural voice and the same
+  per-emotion rate/pitch. `test_tts_emotions.py` fails if the lists drift.
+- `/tts` failures return `503` with a generic message (details stay in the
+  server log). Only when the server voice fails, the frontend falls back to
+  the built-in voice (`speechSynthesis`), preferring an en-IN female voice and
+  mirroring the emotion's rate/pitch. The orb animation doesn't react to it.
+- If Edge TTS keeps answering 403: upgrade `edge-tts` inside the venv, make
+  sure Windows time is synced, and try without a VPN/proxy.
+
+---
+
+## Tool safety review - injection, silent overwrites, unguarded actions
+
+**Symptom (found in review):** `open_project` / `open_path` ran
+`Popen(["code", path], shell=True)` so a path like `x&calc` executed `calc`;
+`file.create` silently truncated existing files; `file.move` / `file.copy`
+could overwrite their destination; `file.delete` would remove Desktop,
+Documents or the whole home folder; `git_push` ran without confirmation.
+
+**Fix:**
+- `utils/safe_launch.py`: VS Code is launched via its real `Code.exe` (no
+  cmd.exe), or through the `.cmd` wrapper only after rejecting cmd
+  metacharacters. Used by `vscode_tool.open_path` and `coding_tool.open_project`.
+- `file_tool`: `create` / `move` / `copy` / `rename` refuse to overwrite and
+  say so; `rename` accepts only a bare name; `delete` refuses the home folder,
+  special folders (OneDrive-aware), Windows/Program Files dirs and anything
+  that contains them.
+- `coding.git_push` is now `dangerous=True` (asks first).
+- Tests: `test_safe_launch.py`, `test_file_tool_safety.py`.
+
+**Deliberately NOT changed (product decisions):** WhatsApp `send_message`,
+`voice_call`, `video_call` still run without confirmation; `file.delete` is
+still a permanent delete rather than a Recycle Bin move.
+
+---
+
+## CI: validate dependency pins, complete the selenium test stub
+
+**Symptom:** a wrong pin in `backend/requirements.txt` could only be found by
+installing it on a real machine (CI installs a hand-picked subset), and
+`test_youtube_tab_reuse` failed wherever selenium isn't installed.
+
+**Root cause:** nothing in CI resolved the full requirements file, and the
+conftest selenium fallback stub lacked `webdriver.common` (By, Keys) and
+`webdriver.support` (WebDriverWait, expected_conditions), which
+`tools/youtube_tool.py` imports and the test patches.
+
+**Fix:** new `requirements-resolve` job (`pip install --dry-run -r
+backend/requirements.txt` on Windows); the stub now provides those submodules
+(used only when real selenium is not installed).
+
+---
+
+## Restore `utils/windows_folders.py` (backend failed to start)
+
+**Symptom:** `import tools` (and therefore `python main.py`) raised
+`ImportError: cannot import name 'get_special_folder' from
+'utils.windows_folders'`.
+
+**Root cause:** commit f13d050 added `backend/utils/windows_folders.py` with
+the contents of `tests/test_windows_folders.py`, so the real module
+(`get_special_folder`, `is_special_folder_name`, `clear_cache`) did not exist.
+
+**Fix:** module rebuilt from what the tests specify (Win32
+`SHGetKnownFolderPath` first, environment fallback second, cached). The mocked
+tests pass; the real Win32 call still needs one manual check on Windows,
+ideally with OneDrive-redirected folders. Also: `test_file_resolve.py` now
+patches `_search_dirs()` (it patched a `_SEARCH_DIRS` constant that no longer
+exists), and the Windows-only drive-root test is skipped on other platforms.
+
+---
+
+## Security hardening - local API & browser tool
+
+**Symptom (found in review):** any device on the same network could send
+`POST /chat` with `{"message": "shut down", "confirmed": true}` and the PC
+would shut down with no prompt; a crafted browser name such as
+`chrome & calc` ran as a shell command.
+
+**Root cause:** (1) the server bound to `0.0.0.0` by default, `/chat` had no
+authentication, and "confirmed" was just a boolean (plus the full step to
+run) supplied by the client. (2) `open_specific_browser` passed the
+request-supplied name to `subprocess.Popen(..., shell=True)`.
+
+**Fix:**
+- `HOST` now defaults to `127.0.0.1`; a startup warning fires if it is
+  non-local without `PRERNA_API_TOKEN`.
+- Optional shared secret (`PRERNA_API_TOKEN` / `VITE_API_TOKEN`, header
+  `X-Prerna-Token`) on `/chat` (`app/security.py`).
+- Confirmations are issued by the server as single-use, 120 s tokens that
+  hold the exact step (`app/confirmations.py`). A bare `confirmed: true` or a
+  client-supplied `confirmed_step` is ignored. The frontend sends the
+  `confirmation_token` back with the user's "yes".
+- Browser fallback launches only allow-listed names via an argument list;
+  anything else opens the default browser.
+- Tests: `test_confirmations.py`, `test_security.py`,
+  `test_browser_tool_security.py`.
+
+---
+
+## Prerna Core v1.2.1 — Bug-Fix Release
+
+Scope, per the release brief: bug fixes only, driven by real usage logs and a
+written bug report. No redesign. Event Bus, Planner, and Memory untouched.
+`chrome_session.py` was touched only for Bug 3, where the bug report itself
+requires foreground-bringing (which did not exist).
+
+**Verification status:** Bugs 1–4 have been verified on live Windows 11 in
+addition to unit tests. Bug 5 (`whatsapp.read_messages` / `whatsapp.check_unread`)
+remains **UNVERIFIED** against a live WhatsApp Desktop chat/UIA tree, and OCR
+fallback requires the Tesseract binary (`tesseract.exe`) installed separately.
+
+### 1. Files/folders created in the wrong location (Bug 1)
+
+**Symptom:** "Create a folder named saurav on Desktop" created
+`backend/Desktop/saurav` instead of the real Windows Desktop.
+
+**Root cause:** `file_tool.py`'s `_safe_path()` did a plain
+`Path(path).expanduser().resolve()`, which resolves relative paths against the
+backend process's working directory. `.expanduser()` only handles `~`; nothing
+mapped "Desktop"/"Downloads"/etc. to real Windows locations.
+
+**Fix:** new `utils/windows_folders.py` resolves Desktop, Downloads,
+Documents, Pictures, Videos, Music and both AppData roots through the Win32
+`SHGetKnownFolderPath` API (correct for OneDrive-redirected folders), falling
+back to environment variables only if that call fails. Wired into
+`file_tool.py`'s `_safe_path()`, `_search_dirs()` (formerly the module constant
+`_SEARCH_DIRS`) and `open_shortcut()`. Only a path's first segment is
+special-cased, so every other path resolves exactly as before.
+
+**Tests:** `test_windows_folders.py`, `test_file_tool_special_folders.py`.
+
+**Verified on Windows:** `SHGetKnownFolderPath` resolved all 8 known folders on
+live Windows 11, including OneDrive-redirected `Desktop` and `Pictures`.
+
+### 2. "Close X" could close Prerna herself (Bug 2)
+
+**Symptom:** "Close Chrome" / "Close Downloads" / "Close File Explorer"
+sometimes closed Prerna instead of the target.
+
+**Root cause:** there was no close-by-name action anywhere in the codebase
+(full-backend grep for close / taskkill / terminate / WM_CLOSE / kill found
+only `camera.close`, `browser.close_tab` and chrome_session's own automation
+cleanup). So this was missing functionality, not a targeting bug in existing
+logic. What previously handled the phrase is still unidentified.
+
+**Fix:** new `system.close_app` action in `system_tool.py`. Prerna's own
+process is excluded by PID inside `_enum_visible_windows()` before any window
+can become a candidate, so no app name can collide with her own window.
+Windows are closed individually with `WM_CLOSE`; there is no `taskkill` path,
+which keeps `explorer.exe` (the desktop shell) safe. Explicit self-targets
+("prerna", "yourself", ...) are refused without enumerating windows. Added
+`whatsapp.root.exe` to `_APP_PROCESS_HINTS["whatsapp"]` for Windows 11 Store
+WhatsApp Desktop.
+
+**Tests:** `test_system_tool_close_app.py`.
+
+**Verified on Windows:** `_enum_visible_windows()` excluded the running process
+PID, `close_app("prerna")` refused self-close, and `WM_CLOSE` closed a live test
+window cleanly.
+
+### 3. Second "play X" on YouTube played in the background (Bug 3)
+
+**Symptom:** the first play worked; a second, different play searched in the
+background, the automation window never came forward, and ad-skipping became
+unreliable.
+
+**Root cause:** `open_in_new_tab()` opened a new tab on every search, and
+nothing ever raised the browser's OS-level window. Selenium's tab switching
+changes the active tab inside the browser process only; it does not change
+window z-order.
+
+**Fix:** `ChromeSessionManager.bring_to_foreground()` (via
+`AttachThreadInput` + `SetForegroundWindow`, matching only windows owned by
+our own automation-profile processes). `youtube_tool.py` now tracks the
+YouTube tab's window handle and reuses it while it is still open. Foreground
+is requested before the search and again after playback starts.
+`open_youtube()` is deliberately unchanged.
+
+**Tests:** `test_chrome_session_bring_to_foreground.py`,
+`test_youtube_tab_reuse.py`.
+
+**Verified on Windows:** `bring_to_foreground()` restored a minimized Chrome
+automation window and brought it to `GetForegroundWindow()` on live Windows 11
+(note: still best-effort under Windows focus-stealing rules).
+
+### 4. Alarms invisible in the Windows Clock app (Bug 4)
+
+**Symptom:** Prerna reported alarms as set and listed, but the native Clock
+app showed none; "open alarm" landed on the Timer tab.
+
+**Root cause:** not a false-success bug. `alarm_tool.py` genuinely creates
+Task Scheduler tasks that show a PowerShell MessageBox (confirmed via real
+`schtasks` output). That design was never communicated. Separately, there was
+no `alarm.open`; "open alarm" fell through to `WINDOWS_APPS["alarms"]`, the
+generic `start ms-clock:` URI, which opens whichever tab Clock last had.
+
+**Fix:** `set_alarm` / `list_alarms` messages now state these are Prerna's own
+Task-Scheduler reminders, not native Windows Alarms. New `alarm.open` launches
+the Alarms & Clock app by AUMID
+(`shell:appsFolder\Microsoft.WindowsAlarms_8wekyb3d8bbwe!App`).
+
+**Tests:** `test_alarm_tool_bug4.py`.
+
+**Verified on Windows:** `alarm.open` launched the Windows Clock app with the
+`Alarm` tab selected.
+
+### 5. WhatsApp could not read messages (Bug 5)
+
+**Symptom:** "Read new messages" / "Check Mani's messages" opened the wrong
+chat or reported nothing; logs showed `I don't know how to 'default' with
+whatsapp yet`.
+
+**Root cause:** no read action existed in `whatsapp_tool.py` or
+`whatsapp_actions.py`; the planner had nothing valid to select.
+
+**Fix:** new `whatsapp.read_messages` and `whatsapp.check_unread` actions.
+`read_messages` opens the chat with the existing `open_whatsapp` /
+`search_contact` flow, then reads message text from WhatsApp's UI Automation
+tree (tier 1). Only if that finds nothing does it fall back to OCR of the
+whole window with `pytesseract` (tier 2), reported as an approximate raw text
+dump. If both find nothing it returns an honest failure. `check_unread` scans
+chat-list rows for the word "unread" in their accessible names. The wrapper
+clamps `max_messages` to 1–20.
+
+**Tests:** `test_whatsapp_read_messages.py` (tier ordering, honest failure,
+argument clamping).
+
+**UNVERIFIED, the least certain item in this release:** tier 1 assumes
+message bubbles and chat rows appear as `ListItem` controls whose accessible
+name is the text, and that unread rows say "unread". Neither is confirmed
+against a live WhatsApp Desktop. OCR needs the Tesseract binary (`tesseract.exe`)
+installed separately, not just the `pytesseract` package.
+
+**Explicitly deferred:** fuzzy contact/group matching (Hindi names,
+nicknames) is not part of this release; `read_messages` uses the same exact
+matching `search_contact` already does.
+
+### Files added / modified
+
+```
+NEW:
++ backend/utils/windows_folders.py
++ backend/tests/test_windows_folders.py
++ backend/tests/test_file_tool_special_folders.py
++ backend/tests/test_system_tool_close_app.py
++ backend/tests/test_chrome_session_bring_to_foreground.py
++ backend/tests/test_youtube_tab_reuse.py
++ backend/tests/test_alarm_tool_bug4.py
++ backend/tests/test_whatsapp_read_messages.py
+
+MODIFIED:
+~ backend/tools/file_tool.py
+~ backend/tools/system_tool.py
+~ backend/tools/chrome_session.py
+~ backend/tools/youtube_tool.py
+~ backend/tools/alarm_tool.py
+~ backend/tools/whatsapp_tool.py
+~ backend/whatsapp_actions.py
+~ docs/CHANGELOG.md
+```
+
+### Not changed
+
+Event Bus, Planner, Executor, Memory, Voice, and the `ToolResult` contract are
+unchanged. `chrome_session.py`'s launch, attach, and terminate logic is
+unchanged; only `bring_to_foreground()` and one helper were added.
+
+---
+
 ## Prerna Core v1.1.1 — Test Infrastructure & Reminder System
 
 Scope: Add comprehensive test infrastructure, implement Reminder & Task system,

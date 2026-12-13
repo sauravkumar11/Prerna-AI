@@ -16,6 +16,7 @@ from agent.predictor import predict
 from agent.context import get_planner_context, get_persona_context
 from agent.intent_gate import looks_like_tool_request
 from agent.instant_engine import match as instant_match
+from app import confirmations
 from app.models import ChatRequest
 from app.persona import (
     build_chat_prompt,
@@ -79,6 +80,18 @@ def chat(request: ChatRequest):
 
             logger.info("Chat: %s", user_message)
 
+            # Security: the request's `confirmed`/`confirmed_step` are only
+            # claims. They count only if backed by a valid single-use token
+            # the server issued with the confirmation prompt, and the step
+            # that re-executes is the server-held one (never the client's).
+            confirmed, confirmed_step = confirmations.resolve(
+                request.confirmed or bool(request.confirmed_step),
+                request.confirmation_token,
+                user_message,
+            )
+            if (request.confirmed or request.confirmed_step) and not confirmed:
+                logger.warning("Ignoring confirmation claim without a valid token.")
+
             open_events = mood_state.get_open_events()
 
             # ── Going-to-sleep shortcut (zero Gemini quota, intent-detected —
@@ -100,13 +113,13 @@ def chat(request: ChatRequest):
             # always safe: falls through to the normal pipeline below exactly
             # as if this check didn't exist. Skipped during a confirmation
             # retry (request.confirmed_step), which is handled explicitly below.
-            if not request.confirmed_step:
+            if not confirmed_step:
                 with trace.stage("tier0_check"):
                     instant_step = instant_match(user_message)
                 if instant_step is not None:
                     add_conversation_turn("user", user_message)
                     with trace.stage("tier0_execute"):
-                        tool_result = execute_plan([instant_step], confirmed=request.confirmed)
+                        tool_result = execute_plan([instant_step], confirmed=confirmed)
 
                     if tool_result.data and tool_result.data.get("requires_confirmation"):
                         reply = f"[CALM] {tool_result.message}"
@@ -117,6 +130,7 @@ def chat(request: ChatRequest):
                             "speech": speech,
                             "requires_confirmation": True,
                             "pending_step": tool_result.data.get("step"),
+                            "confirmation_token": confirmations.issue(tool_result.data.get("step"), user_message),
                         }
 
                     reply = f"[CALM] {tool_result.message}"
@@ -150,7 +164,7 @@ def chat(request: ChatRequest):
             # and where quota exhaustion hits hardest) ─────────────────────
             add_conversation_turn("user", user_message)
 
-            if request.confirmed_step:
+            if confirmed_step:
                 # Deterministic confirmation retry: re-execute the EXACT step
                 # that asked for confirmation, instead of resending the
                 # original text through the planner again. Two Gemini planning
@@ -159,7 +173,7 @@ def chat(request: ChatRequest):
                 # rerouting to plain chat several turns after the user already
                 # said yes (observed in practice with whatsapp.block).
                 with trace.stage("confirmed_step_execute"):
-                    tool_result = execute_step(request.confirmed_step, confirmed=True)
+                    tool_result = execute_step(confirmed_step, confirmed=True)
             elif looks_like_tool_request(user_message):
                 # goal_loop: plan + execute, and on a genuine failure (not
                 # chat, not a confirmation gate), re-plan with that failure as
@@ -169,13 +183,13 @@ def chat(request: ChatRequest):
                 with trace.stage("planner_and_execute"):
                     tool_result = run_goal(
                         user_message, model, contacts, recent_turns, active_window, session_state,
-                        confirmed=request.confirmed,
+                        confirmed=confirmed,
                     )
             else:
                 with trace.stage("chat_plan_step"):
                     tool_result = execute_plan(
                         [{"tool": "chat", "args": {}, "reason": "No tool vocabulary detected — pure conversation."}],
-                        confirmed=request.confirmed,
+                        confirmed=confirmed,
                     )
             is_chat = bool(tool_result.data and tool_result.data.get("is_chat"))
 
@@ -192,6 +206,7 @@ def chat(request: ChatRequest):
                         # The frontend stores this and sends it back verbatim as
                         # confirmed_step if the user says yes — see above.
                         "pending_step": tool_result.data.get("step"),
+                        "confirmation_token": confirmations.issue(tool_result.data.get("step"), user_message),
                     }
 
                 reply = f"[CALM] {tool_result.message}"

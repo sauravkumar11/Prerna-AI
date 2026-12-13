@@ -54,6 +54,7 @@ backend/captures/*.png
 backend/memory/activity_log.json
 backend/memory/conversation_log.json
 backend/memory/memory.json
+backend/memory/memory.corrupt-*.json
 backend/memory/mood_state.json
 backend/memory/notes.json
 backend/memory/reminders.json

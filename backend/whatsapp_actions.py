@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import re
 import subprocess
 import time
 
@@ -495,3 +496,173 @@ def _open_open_or_context_menu_ready(contact: str) -> bool:
     if not _open_chat_context_menu(contact):
         return False
     return _ensure_whatsapp_focused()
+
+
+# ── v1.2.1 Bug 5: reading messages (largest, most uncertain piece here) ────
+#
+# EVERYTHING below is UNVERIFIED against a live WhatsApp Desktop install,
+# more so than the rest of this file. Tier 1 (UI Automation) assumes
+# message bubbles are exposed as ListItem controls with their text as the
+# accessible name — a common pattern for chat UIs, but WhatsApp's actual
+# tree structure isn't confirmed. If tier 1 finds nothing real, that
+# assumption is the first thing to check against the real accessibility
+# tree (e.g. via Microsoft's Accessibility Insights tool) before changing
+# anything else.
+#
+# Tier 2 (OCR) is deliberately coarse: unlike the block/pin menu items,
+# there's no small fixed-position template to match for "whatever text is
+# currently in the chat" — so this OCRs the WHOLE WhatsApp window and
+# returns the raw text, contact list included, rather than pretending to
+# a precision (e.g. "isolate just the conversation pane") that isn't
+# actually implemented. The caller's message says as much.
+
+_UNREAD_NAME_PATTERN = re.compile(r"unread", re.IGNORECASE)
+
+
+def _read_messages_via_uia(max_messages: int) -> list[str]:
+    """Tier 1: read the last few message bubbles' text via WhatsApp's UI
+    Automation tree. Returns [] (never raises) so callers fall through to
+    tier 2 (OCR) — see the note above this section for the live-testing
+    caveat.
+    """
+    try:
+        from pywinauto import Desktop
+    except ImportError:
+        logger.debug("pywinauto not installed — skipping UIA tier for message reading")
+        return []
+
+    _nudge_accessibility_engine()
+
+    try:
+        whatsapp_window = Desktop(backend="uia").window(title_re=".*WhatsApp.*")
+        # Message bubbles in Electron/Chromium chat UIs are most commonly
+        # exposed as ListItem controls within the conversation's
+        # scrollable list, with the message text as the accessible name.
+        items = whatsapp_window.descendants(control_type="ListItem")
+    except Exception as exc:
+        logger.debug("UI Automation message read failed: %s", exc)
+        return []
+
+    texts: list[str] = []
+    for item in items:
+        try:
+            text = item.window_text().strip()
+        except Exception:
+            continue
+        if text:
+            texts.append(text)
+
+    return texts[-max_messages:] if texts else []
+
+
+def _read_messages_via_ocr() -> str:
+    """Tier 2 fallback: OCR the WhatsApp window when UI Automation finds
+    nothing. Deliberately a coarse, whole-window raw text dump — see the
+    note above this section for why. Returns "" (never raises) if
+    pytesseract/Pillow aren't available or OCR fails.
+    """
+    try:
+        import pytesseract
+        from PIL import ImageGrab
+    except ImportError:
+        logger.debug("pytesseract/Pillow not installed — skipping OCR tier for message reading")
+        return ""
+
+    try:
+        import win32gui
+        hwnd = win32gui.GetForegroundWindow()
+        rect = win32gui.GetWindowRect(hwnd)
+        screenshot = ImageGrab.grab(bbox=rect)
+    except Exception:
+        try:
+            screenshot = ImageGrab.grab()  # whole screen, last resort
+        except Exception as exc:
+            logger.debug("Screen capture failed: %s", exc)
+            return ""
+
+    try:
+        return pytesseract.image_to_string(screenshot).strip()
+    except Exception as exc:
+        logger.debug("OCR failed: %s", exc)
+        return ""
+
+
+def read_messages(contact: str, max_messages: int = 5) -> tuple[bool, str]:
+    """Open `contact`'s chat and return the last few visible messages as
+    text. Tries UI Automation first (tier 1); falls back to a raw OCR
+    text dump of the whole window (tier 2) only if that finds nothing.
+
+    Honest-failure convention, same as every other action in this file:
+    returns (False, reason) rather than claiming success with no real
+    content when neither tier finds anything real to read.
+    """
+    opened, open_message = open_whatsapp()
+    if not opened:
+        return False, open_message
+    if not search_contact(contact):
+        return False, f"WhatsApp lost focus while opening {contact}'s chat."
+    if not _ensure_whatsapp_focused():
+        return False, f"WhatsApp lost focus while opening {contact}'s chat."
+
+    time.sleep(1.0)  # let the conversation pane finish rendering
+
+    messages = _read_messages_via_uia(max_messages)
+    if messages:
+        logger.info("Read %d message(s) from %s via UI Automation", len(messages), contact)
+        return True, "\n".join(messages)
+
+    raw_text = _read_messages_via_ocr()
+    if raw_text:
+        logger.info("Read messages from %s via OCR fallback", contact)
+        return True, (
+            f"I couldn't read individual messages precisely, but here's what's visible "
+            f"on screen in {contact}'s chat:\n{raw_text}"
+        )
+
+    return False, (
+        f"Opened {contact}'s chat, but couldn't read the messages — neither "
+        "accessibility lookup nor OCR found any text. You may need to check it manually."
+    )
+
+
+def has_unread_messages() -> tuple[bool, str]:
+    """Best-effort: scan the chat list for unread-indicator text in each
+    row's accessible name (e.g. "3 unread messages") via UI Automation.
+
+    UNVERIFIED — the exact accessible-name pattern WhatsApp Desktop uses
+    for its unread badge isn't confirmed without live testing; this looks
+    for the substring "unread" case-insensitively in each chat row's
+    accessible name, which is a common (but not guaranteed) pattern.
+    """
+    opened, open_message = open_whatsapp()
+    if not opened:
+        return False, open_message
+    if not _ensure_whatsapp_focused():
+        return False, "WhatsApp lost focus while checking for unread messages."
+
+    try:
+        from pywinauto import Desktop
+    except ImportError:
+        return False, "Can't check for unread messages — pywinauto isn't installed."
+
+    _nudge_accessibility_engine()
+
+    try:
+        whatsapp_window = Desktop(backend="uia").window(title_re=".*WhatsApp.*")
+        rows = whatsapp_window.descendants(control_type="ListItem")
+    except Exception as exc:
+        logger.debug("UI Automation unread scan failed: %s", exc)
+        return False, "Couldn't check for unread messages right now."
+
+    unread_rows: list[str] = []
+    for row in rows:
+        try:
+            name = row.window_text()
+        except Exception:
+            continue
+        if name and _UNREAD_NAME_PATTERN.search(name):
+            unread_rows.append(name)
+
+    if not unread_rows:
+        return True, "No unread messages that I can detect."
+    return True, f"Looks like you have unread messages: {'; '.join(unread_rows)}."

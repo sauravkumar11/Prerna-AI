@@ -2,11 +2,33 @@ const API_BASE =
   import.meta.env.VITE_API_URL ||
   "http://127.0.0.1:8000";
 
-export async function sendCommand(message, history = [], confirmed = false, confirmedStep = null) {
+// Optional shared secret - must match PRERNA_API_TOKEN in backend/.env.
+// Only needed if the backend is exposed beyond localhost.
+const API_TOKEN = import.meta.env.VITE_API_TOKEN || "";
+
+function authHeaders() {
+  const headers = { "Content-Type": "application/json" };
+  if (API_TOKEN) headers["X-Prerna-Token"] = API_TOKEN;
+  return headers;
+}
+
+export async function sendCommand(
+  message,
+  history = [],
+  confirmed = false,
+  confirmedStep = null,
+  confirmationToken = null,
+) {
   const response = await fetch(`${API_BASE}/chat`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, history, confirmed, confirmed_step: confirmedStep }),
+    headers: authHeaders(),
+    body: JSON.stringify({
+      message,
+      history,
+      confirmed,
+      confirmed_step: confirmedStep,
+      confirmation_token: confirmationToken,
+    }),
   });
 
   const data = await response.json();

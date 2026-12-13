@@ -124,6 +124,11 @@ class TestMatchesAppHelper:
         w = _win(1, "some title", "chrome.exe", 1)
         assert system_tool._matches_app(w, "chrome", ["chrome.exe"])
 
+    def test_whatsapp_root_process_hint_present(self):
+        w = _win(1, "Chat", "WhatsApp.Root.exe", 1)
+        hints = system_tool._APP_PROCESS_HINTS["whatsapp"]
+        assert system_tool._matches_app(w, "whatsapp", hints)
+
     def test_title_fallback_when_no_hints_defined(self):
         w = _win(1, "Downloads", "explorer.exe", 1)
         assert system_tool._matches_app(w, "downloads", [])

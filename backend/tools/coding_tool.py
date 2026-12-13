@@ -12,6 +12,7 @@ import subprocess
 import webbrowser
 
 from agent.registry import ToolResult, action
+from utils.safe_launch import launch_vscode
 
 TOOL_DESCRIPTION = "Open a project in VS Code, run basic git commands, or jump to a localhost port."
 
@@ -27,8 +28,9 @@ def _git(repo_path: str, args: list) -> subprocess.CompletedProcess:
 
 @action("coding", "open_project", "Open a project folder in VS Code.", required_args=["path"], tool_description=TOOL_DESCRIPTION)
 def open_project(path: str) -> ToolResult:
-    subprocess.Popen(["code", path], shell=True)
-    return ToolResult(True, f"Opening {path} in VS Code.")
+    # `path` comes from speech / an LLM plan: never hand it to a shell.
+    ok, message = launch_vscode(path)
+    return ToolResult(ok, message)
 
 
 @action("coding", "git_status", "Show git status for a repo.", required_args=["path"])
@@ -47,7 +49,8 @@ def git_pull(path: str) -> ToolResult:
     return ToolResult(True, result.stdout.strip() or "Already up to date.")
 
 
-@action("coding", "git_push", "Push committed changes.", required_args=["path"])
+# Publishes commits to a remote and can't be undone from here, so it asks first.
+@action("coding", "git_push", "Push committed changes.", required_args=["path"], dangerous=True)
 def git_push(path: str) -> ToolResult:
     result = _git(path, ["push"])
     if result.returncode != 0:

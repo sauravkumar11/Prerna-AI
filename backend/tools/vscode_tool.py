@@ -10,6 +10,7 @@ import subprocess
 
 from agent.registry import ToolResult, action
 from agent.verification import process_running
+from utils.safe_launch import launch_vscode
 
 TOOL_DESCRIPTION = "Open VS Code, optionally to a specific project folder."
 
@@ -25,5 +26,6 @@ def open_editor() -> ToolResult:
 
 @action("vscode", "open_path", "Open VS Code to a specific folder or file.", required_args=["path"])
 def open_path(path: str) -> ToolResult:
-    subprocess.Popen(["code", path], shell=True)
-    return ToolResult(True, f"Opening {path} in VS Code.")
+    # `path` comes from speech / an LLM plan: never hand it to a shell.
+    ok, message = launch_vscode(path)
+    return ToolResult(ok, message)

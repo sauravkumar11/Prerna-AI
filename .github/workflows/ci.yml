@@ -49,6 +49,26 @@ jobs:
         run: |
           python -m pytest -q backend/tests/test_windows_folders.py backend/tests/test_chrome_session_bring_to_foreground.py
 
+  # Dependency pins are only worth anything if they actually resolve. The
+  # other jobs install a hand-picked subset, so a non-existent or conflicting
+  # pin in backend/requirements.txt (e.g. a wrong starlette/fastapi pair)
+  # would otherwise only be discovered on a user's machine. --dry-run resolves
+  # the full set against PyPI without installing it.
+  requirements-resolve:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check backend/requirements.txt resolves
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --dry-run -r backend/requirements.txt
+
   frontend-build:
     runs-on: ubuntu-latest
     defaults:
