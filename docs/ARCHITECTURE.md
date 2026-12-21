@@ -2,7 +2,7 @@
 
 Current Version
 
-Prerna Core v1.4 (Capability Registry)
+Prerna Core v1.5 (Plugin Architecture)
 
 ## Philosophy
 
@@ -143,6 +143,21 @@ updated reactively via the `v1.2` Event Bus:
   `source="builtin"` ready for `v1.5` plugins.
 - `GET /capabilities` (token-protected when `PRERNA_API_TOKEN` is set) exposes
   filtered/searchable capabilities, and `GET /health` reports domain totals.
+
+---
+
+## Plugin Architecture (v1.5 — fault-isolated, manifest-driven plugins)
+
+`agent/plugins.py` loads local plugins from `PLUGINS_DIR` (`plugin.json` +
+entry module) into a scoped `PluginContext`:
+
+- Plugins register capabilities (`source="plugin:<name>"`) into
+  `agent.registry` without colliding with built-in tool namespaces, subscribe
+  to Event Bus events, and read `WorldState` snapshots.
+- Broken manifests, path-traversal entries, and exceptions inside `register(ctx)`
+  are isolated as `status="error"` without affecting startup or other plugins.
+- `main.py` loads plugins on startup and unloads on shutdown; `GET /plugins`
+  and `GET /health` expose plugin status.
 
 ---
 

@@ -174,9 +174,10 @@ class Capability:
         return data
 
 
-def _build_capability(tool_name: str, act: ToolAction, source: str = "builtin") -> Capability:
+def _build_capability(tool_name: str, act: ToolAction, source: Optional[str] = None) -> Capability:
     meta = _TOOL_METADATA.get(tool_name, {})
     domain = act.domain or meta.get("domain") or "general"
+    resolved_source = source or getattr(act, "source", None) or "builtin"
 
     platforms_raw = act.platforms if act.platforms and act.platforms != ("all",) else meta.get("platforms", ("all",))
     platforms = tuple(dict.fromkeys(str(p).lower() for p in platforms_raw)) or ("all",)
@@ -198,7 +199,7 @@ def _build_capability(tool_name: str, act: ToolAction, source: str = "builtin") 
         max_retries=int(act.max_retries),
         platforms=platforms,
         tags=tags,
-        source=source,
+        source=resolved_source,
     )
 
 

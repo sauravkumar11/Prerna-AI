@@ -6,6 +6,36 @@ cause (what was actually wrong) and the fix — not just "fixed a bug."
 
 ---
 
+## Prerna Core v1.5 — Plugin Architecture
+
+Scope: introduce a fault-isolated, manifest-driven **Plugin Architecture**
+(`agent/plugins.py`) built on `v1.2` Event Bus, `v1.3` World State, and `v1.4`
+Capability Registry, preserving all built-in tools unchanged.
+
+### What was added
+- **`agent/plugins.py`** — `PluginManifest`, `PluginContext`, `PluginRecord`,
+  `PluginManager`, `get_plugin_manager()`, `reset_plugin_manager()`:
+  - Discovers plugins in `PLUGINS_DIR` (`config/settings.py`, default
+    `backend/plugins/`, configurable via `PRERNA_PLUGINS_DIR`).
+  - Validates `plugin.json` (`name`, `version`, `enabled`, path-traversal-safe
+    `entry`) and isolates plugin load/registration failures so a broken plugin
+    never crashes startup or blocks healthy plugins.
+  - Provides a scoped `PluginContext` (`register_action`, `subscribe`,
+    `publish`, `world_state_snapshot`, `logger`), blocks overwriting built-in
+    tool namespaces, and cleans up subscriptions/tools on `unload_plugin()`.
+  - Automatically refreshes `CapabilityRegistry` (with `source="plugin:<name>"`)
+    and `intent_gate` vocabulary.
+- **`agent/registry.py` & `agent/capabilities.py`:**
+  - Added `source` on `ToolAction`/`@action(...)` and `unregister_tool()` so
+    plugin capabilities retain `source="plugin:<name>"`.
+- **Lifecycle, API & Health wiring:**
+  - `main.py`: loads plugins during `lifespan` startup and unloads on shutdown.
+  - `app/api/chat.py`: added token-protected `GET /plugins`.
+  - `app/api/health.py`: added `plugins` status summary to `GET /health`.
+- **Tests:** `backend/tests/test_plugins.py`.
+
+---
+
 ## Prerna Core v1.4 — Capability Registry
 
 Scope: introduce a structured, searchable, domain-classified **Capability

@@ -10,7 +10,7 @@
 | v1.2.1 | Stable | Windows Tool & Security Bug-Fix Release |
 | v1.3 | Stable | World State |
 | v1.4 | Stable | Capability Registry |
-| v1.5 | Planned | Plugin Architecture |
+| v1.5 | Stable | Plugin Architecture |
 | v1.6 | Planned | Memory Refactor |
 | v1.7 | Planned | Goal Engine |
 | v1.8 | Planned | Vision Engine |

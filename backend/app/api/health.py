@@ -75,6 +75,14 @@ def _check_capabilities() -> dict:
         return {"status": "error", "detail": str(exc)}
 
 
+def _check_plugins() -> dict:
+    try:
+        from agent.plugins import get_plugin_manager
+        return get_plugin_manager().health_summary()
+    except Exception as exc:
+        return {"status": "error", "detail": str(exc)}
+
+
 @router.get("/health")
 def health():
     checks = {
@@ -83,6 +91,7 @@ def health():
         "memory": _check_memory_dir(),
         "world_state": _check_world_state(),
         "capabilities": _check_capabilities(),
+        "plugins": _check_plugins(),
     }
     overall_ok = all(
         c.get("status") in ("ready", "ok", "attached", "not_started")

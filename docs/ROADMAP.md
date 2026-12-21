@@ -34,6 +34,10 @@ Development follows an incremental architecture. Large rewrites are intentionall
 
 - Capability Registry
 
+### v1.5
+
+- Plugin Architecture
+
 ---
 
 ## Next
@@ -49,10 +53,6 @@ Reliability & Type Safety
 ### v1.1.3
 
 Dependency Cleanup
-
-### v1.5
-
-Plugin Architecture
 
 ### v1.6
 

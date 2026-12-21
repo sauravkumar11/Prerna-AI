@@ -93,6 +93,7 @@ class ToolAction:
     domain: Optional[str] = None
     tags: List[str] = field(default_factory=list)
     platforms: Tuple[str, ...] = ("all",)
+    source: str = "builtin"
 @dataclass
 class Tool:
     name: str
@@ -145,6 +146,7 @@ def action(
     domain: Optional[str] = None,
     tags: Optional[List[str]] = None,
     platforms: Optional[Tuple[str, ...]] = None,
+    source: str = "builtin",
 ):
     """
     Register a tool action.
@@ -175,6 +177,7 @@ def action(
                 domain=domain,
                 tags=list(tags or []),
                 platforms=tuple(platforms or ("all",)),
+                source=source,
             )
         )
 
@@ -193,6 +196,11 @@ def get_tool_names() -> List[str]:
 
 def get_tool(tool_name: str) -> Optional[Tool]:
     return _REGISTRY.get(tool_name)
+
+
+def unregister_tool(tool_name: str) -> bool:
+    """Remove a tool (e.g. when unloading a plugin). Returns True if removed."""
+    return _REGISTRY.pop(tool_name, None) is not None
 
 
 def call_handler(handler: Callable, args: Dict[str, Any]) -> ToolResult:

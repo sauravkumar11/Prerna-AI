@@ -17,6 +17,7 @@ from agent.context import get_planner_context, get_persona_context
 from agent.intent_gate import looks_like_tool_request
 from agent.instant_engine import match as instant_match
 from agent.capabilities import get_capability_registry
+from agent.plugins import get_plugin_manager
 from agent.world_state import get_world_state
 from app import confirmations
 from app.models import ChatRequest
@@ -88,6 +89,16 @@ def get_capabilities(
         "total": len(items),
         "domains": registry.domains(),
         "capabilities": items,
+    }
+
+
+@router.get("/plugins")
+def get_plugins():
+    """Return discovered/loaded/errored plugins (protected by API token when enabled)."""
+    plugins = get_plugin_manager().list_plugins()
+    return {
+        "total": len(plugins),
+        "plugins": plugins,
     }
 
 
