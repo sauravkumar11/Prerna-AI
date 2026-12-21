@@ -21,7 +21,7 @@ import functools
 import inspect
 from utils.logger import get_logger
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 logger = get_logger(__name__)
 
@@ -90,6 +90,9 @@ class ToolAction:
     dangerous: bool = False  # requires user confirmation (delete/shutdown/etc.)
     verify: Optional[Callable] = None
     max_retries: int = 0
+    domain: Optional[str] = None
+    tags: List[str] = field(default_factory=list)
+    platforms: Tuple[str, ...] = ("all",)
 @dataclass
 class Tool:
     name: str
@@ -139,6 +142,9 @@ def action(
     # NEW
     verify: Optional[Callable] = None,
     max_retries: int = 0,
+    domain: Optional[str] = None,
+    tags: Optional[List[str]] = None,
+    platforms: Optional[Tuple[str, ...]] = None,
 ):
     """
     Register a tool action.
@@ -166,6 +172,9 @@ def action(
 
                 verify=verify,
                 max_retries=max_retries,
+                domain=domain,
+                tags=list(tags or []),
+                platforms=tuple(platforms or ("all",)),
             )
         )
 

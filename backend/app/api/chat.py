@@ -16,6 +16,7 @@ from agent.predictor import predict
 from agent.context import get_planner_context, get_persona_context
 from agent.intent_gate import looks_like_tool_request
 from agent.instant_engine import match as instant_match
+from agent.capabilities import get_capability_registry
 from agent.world_state import get_world_state
 from app import confirmations
 from app.models import ChatRequest
@@ -71,6 +72,23 @@ def _strip_memory_line(reply: str) -> tuple[str, str | None]:
 def get_state():
     """Return the current World State snapshot (protected by API token when enabled)."""
     return get_world_state().snapshot()
+
+
+@router.get("/capabilities")
+def get_capabilities(
+    domain: str | None = None,
+    tag: str | None = None,
+    platform: str | None = None,
+    q: str | None = None,
+):
+    """Return registered capabilities and domain summary (protected by API token)."""
+    registry = get_capability_registry()
+    items = registry.to_dict_list(domain=domain, tag=tag, platform=platform, query=q)
+    return {
+        "total": len(items),
+        "domains": registry.domains(),
+        "capabilities": items,
+    }
 
 
 @router.post("/chat")

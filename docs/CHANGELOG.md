@@ -6,6 +6,35 @@ cause (what was actually wrong) and the fix — not just "fixed a bug."
 
 ---
 
+## Prerna Core v1.4 — Capability Registry
+
+Scope: introduce a structured, searchable, domain-classified **Capability
+Registry** (`agent/capabilities.py`) layered cleanly on top of `agent.registry`,
+preserving all existing `@action(...)` registrations, `agent.reasoning`, and
+all 21 tool modules unchanged.
+
+### What was added
+- **`agent/registry.py`** — optional, backward-compatible metadata fields on
+  `ToolAction` and `@action(...)`: `domain`, `tags`, and `platforms`.
+- **`agent/capabilities.py`** — `Capability`, `CapabilityRegistry`,
+  `get_capability_registry()`, `reset_capability_registry()`:
+  - Thread-safe (`threading.RLock`) index synced from `agent.registry.get_registry()`.
+  - Central `_TOOL_METADATA` mapping built-in tools to domains
+    (`communication`, `media`, `files`, `productivity`, `browser`, `search`,
+    `system`, `developer`), platform support (`win32` vs `all`), and search tags.
+  - Ranked keyword search (`search()`), filtering (`list_all()` by `domain`,
+    `tag`, `platform`, `dangerous`), domain summaries (`domains()`,
+    `describe_by_domain()`), and `source="builtin"` forward compatibility for
+    `v1.5` plugins.
+- **API & Health integration:**
+  - `app/api/chat.py`: added token-protected `GET /capabilities` with optional
+    `domain`, `tag`, `platform`, and `q` filters.
+  - `app/api/health.py`: added `capabilities` summary (`status`, `total`,
+    `domains`) to `GET /health`.
+- **Tests:** `backend/tests/test_capabilities.py`.
+
+---
+
 ## Prerna Core v1.3 — World State
 
 Scope: introduce an event-driven, thread-safe, in-memory **World State** layer

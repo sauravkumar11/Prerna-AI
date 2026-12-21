@@ -2,7 +2,7 @@
 
 Current Version
 
-Prerna Core v1.3 (World State)
+Prerna Core v1.4 (Capability Registry)
 
 ## Philosophy
 
@@ -127,6 +127,22 @@ updated reactively via the `v1.2` Event Bus:
 - `GET /health` reports a lightweight `world_state` summary, and `GET /state`
   (token-protected when `PRERNA_API_TOKEN` is set) returns the deep-copied
   snapshot.
+
+---
+
+## Capability Registry (v1.4 — structured capability metadata & discovery)
+
+`agent/capabilities.py` layers a thread-safe `CapabilityRegistry` over
+`agent/registry.py` without modifying existing tool implementations:
+
+- `@action(...)` and `ToolAction` accept optional `domain`, `tags`, and
+  `platforms` metadata while keeping all existing decorators compatible.
+- Built-in tools are classified via `_TOOL_METADATA` into domains
+  (`communication`, `media`, `files`, `productivity`, `browser`, `search`,
+  `system`, `developer`) and platform targets (`win32` vs `all`), with
+  `source="builtin"` ready for `v1.5` plugins.
+- `GET /capabilities` (token-protected when `PRERNA_API_TOKEN` is set) exposes
+  filtered/searchable capabilities, and `GET /health` reports domain totals.
 
 ---
 

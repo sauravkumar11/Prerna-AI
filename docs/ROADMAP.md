@@ -30,6 +30,10 @@ Development follows an incremental architecture. Large rewrites are intentionall
 
 - World State
 
+### v1.4
+
+- Capability Registry
+
 ---
 
 ## Next
@@ -45,10 +49,6 @@ Reliability & Type Safety
 ### v1.1.3
 
 Dependency Cleanup
-
-### v1.4
-
-Capability Registry
 
 ### v1.5
 

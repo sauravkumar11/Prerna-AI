@@ -26,13 +26,13 @@ The architecture is designed to grow incrementally while keeping every version s
 
 # Current Version
 
-Prerna Core v1.3 (World State)
+Prerna Core v1.4 (Capability Registry)
 
 Status:
 Stable Development
 
 Current Milestone:
-v1.3 - World State integration (next: v1.4 Capability Registry)
+v1.4 - Capability Registry (next: v1.5 Plugin Architecture)
 
 ---
 
@@ -71,10 +71,10 @@ Current Components
 - Performance Monitoring
 - Event Bus
 - World State
+- Capability Registry
 
 Future Components
 
-- Capability Registry
 - Plugin System
 - Goal Engine
 - Vision Engine
