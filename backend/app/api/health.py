@@ -98,6 +98,14 @@ def _check_goals() -> dict:
         return {"status": "error", "detail": str(exc)}
 
 
+def _check_vision() -> dict:
+    try:
+        from agent.vision_engine import get_vision_engine
+        return get_vision_engine().health_summary()
+    except Exception as exc:
+        return {"status": "error", "detail": str(exc)}
+
+
 @router.get("/health")
 def health():
     checks = {
@@ -108,6 +116,7 @@ def health():
         "capabilities": _check_capabilities(),
         "plugins": _check_plugins(),
         "goals": _check_goals(),
+        "vision": _check_vision(),
     }
     overall_ok = all(
         c.get("status") in ("ready", "ok", "attached", "not_started")

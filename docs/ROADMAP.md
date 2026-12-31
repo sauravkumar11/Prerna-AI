@@ -46,6 +46,10 @@ Development follows an incremental architecture. Large rewrites are intentionall
 
 - Goal Engine
 
+### v1.8
+
+- Vision Engine
+
 ---
 
 ## Next
@@ -61,10 +65,6 @@ Reliability & Type Safety
 ### v1.1.3
 
 Dependency Cleanup
-
-### v1.8
-
-Vision Engine
 
 ### v1.9
 

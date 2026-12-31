@@ -6,6 +6,28 @@ cause (what was actually wrong) and the fix — not just "fixed a bug."
 
 ---
 
+## Prerna Core v1.8 — Vision Engine
+
+Scope: introduce a unified, honest **Vision Engine** facade
+(`agent/vision_engine.py`) over the existing `agent/ui_vision.py` (Tier 1:
+Windows UI Automation) and `agent/ocr.py` (Tier 2: Tesseract OCR fallback),
+without rewriting either module.
+
+### What was added
+- **`agent/vision_engine.py`** — `VisionObservation`, `VisionEngine`,
+  `get_vision_engine()`, `reset_vision_engine()`:
+  - `capabilities()` honestly reports `uia_available` and `ocr_available`.
+  - `find_element()`, `click_element()`, `read_screen()`, and
+    `describe_window()` (UIA first, OCR fallback, honest `source="none"` when
+    unavailable).
+- **API & Health wiring:**
+  - `app/api/chat.py`: added token-protected `GET /vision/status`.
+  - `app/api/health.py`: added `vision` check to `GET /health`.
+- **Tests:** `backend/tests/test_vision_engine.py` covering `ocr.py`,
+  `ui_vision.py`, and `vision_engine.py`.
+
+---
+
 ## Prerna Core v1.7 — Goal Engine
 
 Scope: introduce a persistent, thread-safe **Goal Engine**

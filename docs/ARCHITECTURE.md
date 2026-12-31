@@ -2,7 +2,7 @@
 
 Current Version
 
-Prerna Core v1.7 (Goal Engine)
+Prerna Core v1.8 (Vision Engine)
 
 ## Philosophy
 
@@ -187,6 +187,17 @@ entry module) into a scoped `PluginContext`:
   in sync.
 - Exposed via token-protected `GET /goals`, `POST /goals`, and
   `POST /goals/{goal_id}/cancel`, with summary counts in `GET /health`.
+
+---
+
+## Vision Engine (v1.8 — unified UIA + OCR observation layer)
+
+`agent/vision_engine.py` unifies `agent/ui_vision.py` (Tier 1 semantic UI
+Automation) and `agent/ocr.py` (Tier 2 Tesseract OCR fallback):
+
+- Returns structured `VisionObservation` objects with honest `source`
+  (`"uia" | "ocr" | "none"`) and never guesses coordinates or fabricates text.
+- Exposed via token-protected `GET /vision/status` and `GET /health`.
 
 ---
 

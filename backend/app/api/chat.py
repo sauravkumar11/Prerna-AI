@@ -19,6 +19,7 @@ from agent.instant_engine import match as instant_match
 from agent.capabilities import get_capability_registry
 from agent.goal_engine import get_goal_engine
 from agent.plugins import get_plugin_manager
+from agent.vision_engine import get_vision_engine
 from agent.world_state import get_world_state
 from app import confirmations
 from app.models import ChatRequest, GoalCreateRequest
@@ -143,6 +144,12 @@ def cancel_goal(goal_id: str):
     if goal is None:
         raise HTTPException(status_code=404, detail=f"Goal '{goal_id}' not found.")
     return goal.to_dict()
+
+
+@router.get("/vision/status")
+def vision_status():
+    """Return honest Vision Engine backend availability (protected by API token)."""
+    return get_vision_engine().health_summary()
 
 
 @router.post("/chat")
