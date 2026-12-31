@@ -6,6 +6,36 @@ cause (what was actually wrong) and the fix — not just "fixed a bug."
 
 ---
 
+## Prerna Core v1.6 — Memory Refactor
+
+Scope: refactor `backend/memory/` onto a shared, race-free storage primitive
+(`memory/store.py`), wire `EventType.MEMORY_UPDATED` to the Event Bus, and add
+keyword-ranked memory search while preserving 100% backward compatibility with
+all existing `memory_manager` and `mood_state` APIs.
+
+### What was added / changed
+- **`memory/store.py`** — `JsonStore` and `emit_memory_updated()`:
+  - Single `threading.RLock` per store guards the full `read -> mutate -> write`
+    cycle (`update()`), fixing lost-update races across concurrent `/chat`
+    requests in `log_activity()`, `add_conversation_turn()`, and `mood_state`.
+  - Consistent corrupt-JSON recovery (`*.corrupt-<timestamp>.json`) across
+    `memory.json`, `activity_log.json`, `conversation_log.json`, and
+    `mood_state.json`.
+  - Emits `EventType.MEMORY_UPDATED` lazily to `agent.event_bus` (consumed by
+    `v1.3` World State).
+- **`memory/memory_manager.py` & `memory/mood_state.py`:**
+  - Refactored onto `JsonStore` while keeping all public functions and
+    module-level path attributes unchanged.
+  - Added lock protection around `_SHORT_TERM` and `_LAST_EMOTION`.
+  - Added `search_memory(query, limit)` (ranked search across long-term facts,
+    conversations, activity logs, and mood events) and `get_memory_stats()`.
+- **API & Health wiring:**
+  - `app/api/chat.py`: added token-protected `GET /memory/search`.
+  - `app/api/health.py`: enriched `checks.memory` with non-leaky `stats`.
+- **Tests:** `backend/tests/test_memory_refactor.py`.
+
+---
+
 ## Prerna Core v1.5 — Plugin Architecture
 
 Scope: introduce a fault-isolated, manifest-driven **Plugin Architecture**

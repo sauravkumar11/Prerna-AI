@@ -26,13 +26,13 @@ The architecture is designed to grow incrementally while keeping every version s
 
 # Current Version
 
-Prerna Core v1.5 (Plugin Architecture)
+Prerna Core v1.6 (Memory Refactor)
 
 Status:
 Stable Development
 
 Current Milestone:
-v1.5 - Plugin Architecture (next: v1.6 Memory Refactor)
+v1.6 - Memory Refactor (next: v1.7 Goal Engine)
 
 ---
 

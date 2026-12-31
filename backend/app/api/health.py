@@ -54,7 +54,14 @@ def _check_chrome_session() -> dict:
 def _check_memory_dir() -> dict:
     try:
         writable = MEMORY_DIR.exists() and __import__("os").access(MEMORY_DIR, __import__("os").W_OK)
-        return {"status": "ok" if writable else "not_writable", "path": str(MEMORY_DIR)}
+        info: dict = {"status": "ok" if writable else "not_writable", "path": str(MEMORY_DIR)}
+        if writable:
+            try:
+                from memory.memory_manager import get_memory_stats
+                info["stats"] = get_memory_stats()
+            except Exception:
+                pass
+        return info
     except Exception as exc:
         return {"status": "error", "detail": str(exc)}
 

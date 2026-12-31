@@ -2,7 +2,7 @@
 
 Current Version
 
-Prerna Core v1.5 (Plugin Architecture)
+Prerna Core v1.6 (Memory Refactor)
 
 ## Philosophy
 
@@ -158,6 +158,21 @@ entry module) into a scoped `PluginContext`:
   are isolated as `status="error"` without affecting startup or other plugins.
 - `main.py` loads plugins on startup and unloads on shutdown; `GET /plugins`
   and `GET /health` expose plugin status.
+
+---
+
+## Memory Refactor (v1.6 — race-free JsonStore, Event Bus sync, search)
+
+`memory/store.py` provides `JsonStore` (single `RLock` around read-modify-write
+`update()`, atomic writes, and corrupt-file backup recovery) and
+`emit_memory_updated()`:
+
+- `memory/memory_manager.py` and `memory/mood_state.py` delegate persistence to
+  `JsonStore` while keeping all legacy functions and path globals intact.
+- Mutations publish `EventType.MEMORY_UPDATED` into `agent.event_bus`.
+- `search_memory()` enables ranked keyword recall across long-term facts,
+  conversations, activity logs, and mood events (exposed via token-protected
+  `GET /memory/search`, with non-leaky counts in `GET /health`).
 
 ---
 

@@ -33,6 +33,7 @@ from memory.memory_manager import (
     load_memory,
     add_conversation_turn,
     set_last_emotion,
+    search_memory,
 )
 from utils.logger import get_logger
 from utils.trace import new_trace
@@ -99,6 +100,18 @@ def get_plugins():
     return {
         "total": len(plugins),
         "plugins": plugins,
+    }
+
+
+@router.get("/memory/search")
+def memory_search(q: str = "", limit: int = 10):
+    """Search memory across long-term facts, conversations, actions, and mood events."""
+    bounded = max(1, min(50, limit))
+    results = search_memory(q, limit=bounded)
+    return {
+        "query": q,
+        "total": len(results),
+        "results": results,
     }
 
 

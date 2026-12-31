@@ -38,6 +38,10 @@ Development follows an incremental architecture. Large rewrites are intentionall
 
 - Plugin Architecture
 
+### v1.6
+
+- Memory Refactor
+
 ---
 
 ## Next
@@ -53,10 +57,6 @@ Reliability & Type Safety
 ### v1.1.3
 
 Dependency Cleanup
-
-### v1.6
-
-Memory Refactor
 
 ### v1.7
 
