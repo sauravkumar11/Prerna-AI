@@ -2,7 +2,7 @@
 
 Current Version
 
-Prerna Core v1.6 (Memory Refactor)
+Prerna Core v1.7 (Goal Engine)
 
 ## Philosophy
 
@@ -173,6 +173,20 @@ entry module) into a scoped `PluginContext`:
 - `search_memory()` enables ranked keyword recall across long-term facts,
   conversations, activity logs, and mood events (exposed via token-protected
   `GET /memory/search`, with non-leaky counts in `GET /health`).
+
+---
+
+## Goal Engine (v1.7 — persistent tracked goals)
+
+`agent/goal_engine.py` adds a `JsonStore`-backed `GoalEngine` layered over
+`agent/goal_loop.py`:
+
+- Tracks goals through `pending`, `in_progress`, `waiting_confirmation`,
+  `completed`, `failed`, and `cancelled` in `goals.json`.
+- Emits `EventType.TASK_COMPLETED` on terminal transitions to keep `WorldState`
+  in sync.
+- Exposed via token-protected `GET /goals`, `POST /goals`, and
+  `POST /goals/{goal_id}/cancel`, with summary counts in `GET /health`.
 
 ---
 

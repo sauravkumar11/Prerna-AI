@@ -12,7 +12,7 @@
 | v1.4 | Stable | Capability Registry |
 | v1.5 | Stable | Plugin Architecture |
 | v1.6 | Stable | Memory Refactor |
-| v1.7 | Planned | Goal Engine |
+| v1.7 | Stable | Goal Engine |
 | v1.8 | Planned | Vision Engine |
 | v1.9 | Planned | Autonomous Execution |
 | v2.0 | Planned | AI Operating System |

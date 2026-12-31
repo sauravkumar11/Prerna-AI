@@ -17,10 +17,11 @@ from agent.context import get_planner_context, get_persona_context
 from agent.intent_gate import looks_like_tool_request
 from agent.instant_engine import match as instant_match
 from agent.capabilities import get_capability_registry
+from agent.goal_engine import get_goal_engine
 from agent.plugins import get_plugin_manager
 from agent.world_state import get_world_state
 from app import confirmations
-from app.models import ChatRequest
+from app.models import ChatRequest, GoalCreateRequest
 from app.persona import (
     build_chat_prompt,
     matches_sleep_intent,
@@ -113,6 +114,35 @@ def memory_search(q: str = "", limit: int = 10):
         "total": len(results),
         "results": results,
     }
+
+
+@router.get("/goals")
+def list_goals(status: str | None = None, limit: int = 25):
+    """List tracked goals (protected by API token when enabled)."""
+    bounded = max(1, min(100, limit))
+    goals = [g.to_dict() for g in get_goal_engine().list_goals(status=status, limit=bounded)]
+    return {"total": len(goals), "goals": goals}
+
+
+@router.post("/goals")
+def create_goal(request: GoalCreateRequest):
+    """Create a tracked goal (protected by API token when enabled)."""
+    goal = get_goal_engine().create_goal(
+        request.title,
+        description=request.description,
+        priority=request.priority,
+        max_attempts=request.max_attempts,
+    )
+    return goal.to_dict()
+
+
+@router.post("/goals/{goal_id}/cancel")
+def cancel_goal(goal_id: str):
+    """Cancel an active or pending goal (protected by API token when enabled)."""
+    goal = get_goal_engine().cancel_goal(goal_id)
+    if goal is None:
+        raise HTTPException(status_code=404, detail=f"Goal '{goal_id}' not found.")
+    return goal.to_dict()
 
 
 @router.post("/chat")

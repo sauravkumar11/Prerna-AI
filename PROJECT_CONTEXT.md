@@ -26,13 +26,13 @@ The architecture is designed to grow incrementally while keeping every version s
 
 # Current Version
 
-Prerna Core v1.6 (Memory Refactor)
+Prerna Core v1.7 (Goal Engine)
 
 Status:
 Stable Development
 
 Current Milestone:
-v1.6 - Memory Refactor (next: v1.7 Goal Engine)
+v1.7 - Goal Engine (next: v1.8 Vision Engine)
 
 ---
 
@@ -73,10 +73,10 @@ Current Components
 - World State
 - Capability Registry
 - Plugin System
+- Goal Engine
 
 Future Components
 
-- Goal Engine
 - Vision Engine
 - Knowledge Graph
 

@@ -6,6 +6,33 @@ cause (what was actually wrong) and the fix — not just "fixed a bug."
 
 ---
 
+## Prerna Core v1.7 — Goal Engine
+
+Scope: introduce a persistent, thread-safe **Goal Engine**
+(`agent/goal_engine.py`) layered over `agent/goal_loop.py`, `agent/event_bus.py`,
+`agent/world_state.py`, and `memory/store.py` (`JsonStore`), keeping single-turn
+`run_goal()` execution unchanged.
+
+### What was added
+- **`agent/goal_engine.py`** — `Goal`, `GoalEngine`, `get_goal_engine()`,
+  `reset_goal_engine()`:
+  - Goal lifecycle: `pending` -> `in_progress` -> `waiting_confirmation` |
+    `completed` | `failed` | `cancelled`.
+  - Persists goals atomically in `goals.json` via `JsonStore` with oldest
+    terminal-goal pruning (`_MAX_GOALS = 100`).
+  - `run_tracked_goal()` delegates to `goal_loop.run_goal()` without bypassing
+    confirmation gates.
+  - Emits `EventType.TASK_COMPLETED` on terminal transitions so `WorldState`
+    updates automatically.
+- **API & Health wiring:**
+  - `app/models.py`: added `GoalCreateRequest`.
+  - `app/api/chat.py`: added token-protected `GET /goals`, `POST /goals`, and
+    `POST /goals/{goal_id}/cancel`.
+  - `app/api/health.py`: added `goals` summary to `GET /health`.
+- **Tests:** `backend/tests/test_goal_engine.py`.
+
+---
+
 ## Prerna Core v1.6 — Memory Refactor
 
 Scope: refactor `backend/memory/` onto a shared, race-free storage primitive

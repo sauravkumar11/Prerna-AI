@@ -113,3 +113,19 @@ class ChatResponse(BaseModel):
             }
         }
     )
+
+
+class GoalCreateRequest(BaseModel):
+    """Request payload for creating a tracked goal (v1.7)."""
+    title: str = Field(..., min_length=1, max_length=200, description="Short goal title")
+    description: str = Field(default="", max_length=2000, description="Detailed goal prompt/description")
+    priority: str = Field(default="normal", description="Goal priority: low, normal, or high")
+    max_attempts: int = Field(default=3, ge=1, le=10, description="Maximum execution attempts")
+
+    @field_validator("priority")
+    @classmethod
+    def validate_priority(cls, v: str) -> str:
+        norm = v.strip().lower()
+        if norm not in ("low", "normal", "high"):
+            raise ValueError("Priority must be 'low', 'normal', or 'high'")
+        return norm

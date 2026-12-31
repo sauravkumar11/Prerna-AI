@@ -42,6 +42,10 @@ Development follows an incremental architecture. Large rewrites are intentionall
 
 - Memory Refactor
 
+### v1.7
+
+- Goal Engine
+
 ---
 
 ## Next
@@ -57,10 +61,6 @@ Reliability & Type Safety
 ### v1.1.3
 
 Dependency Cleanup
-
-### v1.7
-
-Goal Engine
 
 ### v1.8
 
