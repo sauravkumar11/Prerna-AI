@@ -76,6 +76,7 @@ CORS_ORIGINS: list[str] = [
 # ── Storage paths ─────────────────────────────────────────────────────────────
 BACKEND_DIR: Path = _BACKEND_DIR
 MEMORY_DIR: Path = BACKEND_DIR / "memory"
+PLUGINS_DIR: Path = Path(os.getenv("PRERNA_PLUGINS_DIR", str(BACKEND_DIR / "plugins")))
 SCREENSHOT_DIR: Path = BACKEND_DIR / "screenshots"
 CAMERA_CAPTURE_DIR: Path = BACKEND_DIR / "captures"
 DATA_DIR: Path = MEMORY_DIR  # backward-compatible alias

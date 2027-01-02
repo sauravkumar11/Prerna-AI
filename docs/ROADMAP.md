@@ -30,6 +30,30 @@ Development follows an incremental architecture. Large rewrites are intentionall
 
 - World State
 
+### v1.4
+
+- Capability Registry
+
+### v1.5
+
+- Plugin Architecture
+
+### v1.6
+
+- Memory Refactor
+
+### v1.7
+
+- Goal Engine
+
+### v1.8
+
+- Vision Engine
+
+### v1.9
+
+- Autonomous Execution
+
 ---
 
 ## Next
@@ -45,30 +69,6 @@ Reliability & Type Safety
 ### v1.1.3
 
 Dependency Cleanup
-
-### v1.4
-
-Capability Registry
-
-### v1.5
-
-Plugin Architecture
-
-### v1.6
-
-Memory Refactor
-
-### v1.7
-
-Goal Engine
-
-### v1.8
-
-Vision Engine
-
-### v1.9
-
-Autonomous Execution
 
 ### v2.0
 

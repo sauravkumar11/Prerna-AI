@@ -6,6 +6,166 @@ cause (what was actually wrong) and the fix — not just "fixed a bug."
 
 ---
 
+## Prerna Core v1.9 — Autonomous Execution
+
+Scope: introduce a bounded, confirmation-safe **Autonomous Execution** runner
+(`agent/autonomy.py`) that orchestrates pending goals from `GoalEngine` (`v1.7`)
+under explicit policy limits and pause/resume/kill-switch controls.
+
+### What was added
+- **`agent/autonomy.py`** — `AutonomousPolicy`, `AutonomousRunner`,
+  `get_autonomous_runner()`, `reset_autonomous_runner()`:
+  - Selects pending goals by priority (`high` > `normal` > `low`, oldest first).
+  - Enforces `max_goals_per_tick`, `max_ticks_per_session`, and
+    `allow_dangerous=False` by default so confirmation gates always pause in
+    `waiting_confirmation` for human approval.
+  - Provides explicit `pause()`, `resume()`, and `stop()` (kill switch) controls.
+- **API & Health wiring:**
+  - `app/api/chat.py`: added token-protected `GET /autonomy/status`,
+    `POST /autonomy/pause`, `POST /autonomy/resume`, and `POST /autonomy/stop`.
+  - `app/api/health.py`: added `autonomy` summary to `GET /health`.
+- **Tests:** `backend/tests/test_autonomy.py`.
+
+---
+
+## Prerna Core v1.8 — Vision Engine
+
+Scope: introduce a unified, honest **Vision Engine** facade
+(`agent/vision_engine.py`) over the existing `agent/ui_vision.py` (Tier 1:
+Windows UI Automation) and `agent/ocr.py` (Tier 2: Tesseract OCR fallback),
+without rewriting either module.
+
+### What was added
+- **`agent/vision_engine.py`** — `VisionObservation`, `VisionEngine`,
+  `get_vision_engine()`, `reset_vision_engine()`:
+  - `capabilities()` honestly reports `uia_available` and `ocr_available`.
+  - `find_element()`, `click_element()`, `read_screen()`, and
+    `describe_window()` (UIA first, OCR fallback, honest `source="none"` when
+    unavailable).
+- **API & Health wiring:**
+  - `app/api/chat.py`: added token-protected `GET /vision/status`.
+  - `app/api/health.py`: added `vision` check to `GET /health`.
+- **Tests:** `backend/tests/test_vision_engine.py` covering `ocr.py`,
+  `ui_vision.py`, and `vision_engine.py`.
+
+---
+
+## Prerna Core v1.7 — Goal Engine
+
+Scope: introduce a persistent, thread-safe **Goal Engine**
+(`agent/goal_engine.py`) layered over `agent/goal_loop.py`, `agent/event_bus.py`,
+`agent/world_state.py`, and `memory/store.py` (`JsonStore`), keeping single-turn
+`run_goal()` execution unchanged.
+
+### What was added
+- **`agent/goal_engine.py`** — `Goal`, `GoalEngine`, `get_goal_engine()`,
+  `reset_goal_engine()`:
+  - Goal lifecycle: `pending` -> `in_progress` -> `waiting_confirmation` |
+    `completed` | `failed` | `cancelled`.
+  - Persists goals atomically in `goals.json` via `JsonStore` with oldest
+    terminal-goal pruning (`_MAX_GOALS = 100`).
+  - `run_tracked_goal()` delegates to `goal_loop.run_goal()` without bypassing
+    confirmation gates.
+  - Emits `EventType.TASK_COMPLETED` on terminal transitions so `WorldState`
+    updates automatically.
+- **API & Health wiring:**
+  - `app/models.py`: added `GoalCreateRequest`.
+  - `app/api/chat.py`: added token-protected `GET /goals`, `POST /goals`, and
+    `POST /goals/{goal_id}/cancel`.
+  - `app/api/health.py`: added `goals` summary to `GET /health`.
+- **Tests:** `backend/tests/test_goal_engine.py`.
+
+---
+
+## Prerna Core v1.6 — Memory Refactor
+
+Scope: refactor `backend/memory/` onto a shared, race-free storage primitive
+(`memory/store.py`), wire `EventType.MEMORY_UPDATED` to the Event Bus, and add
+keyword-ranked memory search while preserving 100% backward compatibility with
+all existing `memory_manager` and `mood_state` APIs.
+
+### What was added / changed
+- **`memory/store.py`** — `JsonStore` and `emit_memory_updated()`:
+  - Single `threading.RLock` per store guards the full `read -> mutate -> write`
+    cycle (`update()`), fixing lost-update races across concurrent `/chat`
+    requests in `log_activity()`, `add_conversation_turn()`, and `mood_state`.
+  - Consistent corrupt-JSON recovery (`*.corrupt-<timestamp>.json`) across
+    `memory.json`, `activity_log.json`, `conversation_log.json`, and
+    `mood_state.json`.
+  - Emits `EventType.MEMORY_UPDATED` lazily to `agent.event_bus` (consumed by
+    `v1.3` World State).
+- **`memory/memory_manager.py` & `memory/mood_state.py`:**
+  - Refactored onto `JsonStore` while keeping all public functions and
+    module-level path attributes unchanged.
+  - Added lock protection around `_SHORT_TERM` and `_LAST_EMOTION`.
+  - Added `search_memory(query, limit)` (ranked search across long-term facts,
+    conversations, activity logs, and mood events) and `get_memory_stats()`.
+- **API & Health wiring:**
+  - `app/api/chat.py`: added token-protected `GET /memory/search`.
+  - `app/api/health.py`: enriched `checks.memory` with non-leaky `stats`.
+- **Tests:** `backend/tests/test_memory_refactor.py`.
+
+---
+
+## Prerna Core v1.5 — Plugin Architecture
+
+Scope: introduce a fault-isolated, manifest-driven **Plugin Architecture**
+(`agent/plugins.py`) built on `v1.2` Event Bus, `v1.3` World State, and `v1.4`
+Capability Registry, preserving all built-in tools unchanged.
+
+### What was added
+- **`agent/plugins.py`** — `PluginManifest`, `PluginContext`, `PluginRecord`,
+  `PluginManager`, `get_plugin_manager()`, `reset_plugin_manager()`:
+  - Discovers plugins in `PLUGINS_DIR` (`config/settings.py`, default
+    `backend/plugins/`, configurable via `PRERNA_PLUGINS_DIR`).
+  - Validates `plugin.json` (`name`, `version`, `enabled`, path-traversal-safe
+    `entry`) and isolates plugin load/registration failures so a broken plugin
+    never crashes startup or blocks healthy plugins.
+  - Provides a scoped `PluginContext` (`register_action`, `subscribe`,
+    `publish`, `world_state_snapshot`, `logger`), blocks overwriting built-in
+    tool namespaces, and cleans up subscriptions/tools on `unload_plugin()`.
+  - Automatically refreshes `CapabilityRegistry` (with `source="plugin:<name>"`)
+    and `intent_gate` vocabulary.
+- **`agent/registry.py` & `agent/capabilities.py`:**
+  - Added `source` on `ToolAction`/`@action(...)` and `unregister_tool()` so
+    plugin capabilities retain `source="plugin:<name>"`.
+- **Lifecycle, API & Health wiring:**
+  - `main.py`: loads plugins during `lifespan` startup and unloads on shutdown.
+  - `app/api/chat.py`: added token-protected `GET /plugins`.
+  - `app/api/health.py`: added `plugins` status summary to `GET /health`.
+- **Tests:** `backend/tests/test_plugins.py`.
+
+---
+
+## Prerna Core v1.4 — Capability Registry
+
+Scope: introduce a structured, searchable, domain-classified **Capability
+Registry** (`agent/capabilities.py`) layered cleanly on top of `agent.registry`,
+preserving all existing `@action(...)` registrations, `agent.reasoning`, and
+all 21 tool modules unchanged.
+
+### What was added
+- **`agent/registry.py`** — optional, backward-compatible metadata fields on
+  `ToolAction` and `@action(...)`: `domain`, `tags`, and `platforms`.
+- **`agent/capabilities.py`** — `Capability`, `CapabilityRegistry`,
+  `get_capability_registry()`, `reset_capability_registry()`:
+  - Thread-safe (`threading.RLock`) index synced from `agent.registry.get_registry()`.
+  - Central `_TOOL_METADATA` mapping built-in tools to domains
+    (`communication`, `media`, `files`, `productivity`, `browser`, `search`,
+    `system`, `developer`), platform support (`win32` vs `all`), and search tags.
+  - Ranked keyword search (`search()`), filtering (`list_all()` by `domain`,
+    `tag`, `platform`, `dangerous`), domain summaries (`domains()`,
+    `describe_by_domain()`), and `source="builtin"` forward compatibility for
+    `v1.5` plugins.
+- **API & Health integration:**
+  - `app/api/chat.py`: added token-protected `GET /capabilities` with optional
+    `domain`, `tag`, `platform`, and `q` filters.
+  - `app/api/health.py`: added `capabilities` summary (`status`, `total`,
+    `domains`) to `GET /health`.
+- **Tests:** `backend/tests/test_capabilities.py`.
+
+---
+
 ## Prerna Core v1.3 — World State
 
 Scope: introduce an event-driven, thread-safe, in-memory **World State** layer

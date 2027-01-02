@@ -54,7 +54,14 @@ def _check_chrome_session() -> dict:
 def _check_memory_dir() -> dict:
     try:
         writable = MEMORY_DIR.exists() and __import__("os").access(MEMORY_DIR, __import__("os").W_OK)
-        return {"status": "ok" if writable else "not_writable", "path": str(MEMORY_DIR)}
+        info: dict = {"status": "ok" if writable else "not_writable", "path": str(MEMORY_DIR)}
+        if writable:
+            try:
+                from memory.memory_manager import get_memory_stats
+                info["stats"] = get_memory_stats()
+            except Exception:
+                pass
+        return info
     except Exception as exc:
         return {"status": "error", "detail": str(exc)}
 
@@ -67,6 +74,46 @@ def _check_world_state() -> dict:
         return {"status": "error", "detail": str(exc)}
 
 
+def _check_capabilities() -> dict:
+    try:
+        from agent.capabilities import get_capability_registry
+        return get_capability_registry().health_summary()
+    except Exception as exc:
+        return {"status": "error", "detail": str(exc)}
+
+
+def _check_plugins() -> dict:
+    try:
+        from agent.plugins import get_plugin_manager
+        return get_plugin_manager().health_summary()
+    except Exception as exc:
+        return {"status": "error", "detail": str(exc)}
+
+
+def _check_goals() -> dict:
+    try:
+        from agent.goal_engine import get_goal_engine
+        return get_goal_engine().health_summary()
+    except Exception as exc:
+        return {"status": "error", "detail": str(exc)}
+
+
+def _check_vision() -> dict:
+    try:
+        from agent.vision_engine import get_vision_engine
+        return get_vision_engine().health_summary()
+    except Exception as exc:
+        return {"status": "error", "detail": str(exc)}
+
+
+def _check_autonomy() -> dict:
+    try:
+        from agent.autonomy import get_autonomous_runner
+        return get_autonomous_runner().health_summary()
+    except Exception as exc:
+        return {"status": "error", "detail": str(exc)}
+
+
 @router.get("/health")
 def health():
     checks = {
@@ -74,6 +121,11 @@ def health():
         "chrome_session": _check_chrome_session(),
         "memory": _check_memory_dir(),
         "world_state": _check_world_state(),
+        "capabilities": _check_capabilities(),
+        "plugins": _check_plugins(),
+        "goals": _check_goals(),
+        "vision": _check_vision(),
+        "autonomy": _check_autonomy(),
     }
     overall_ok = all(
         c.get("status") in ("ready", "ok", "attached", "not_started")

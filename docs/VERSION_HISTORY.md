@@ -9,10 +9,10 @@
 | v1.2 | Stable | Event Bus Foundation |
 | v1.2.1 | Stable | Windows Tool & Security Bug-Fix Release |
 | v1.3 | Stable | World State |
-| v1.4 | Planned | Capability Registry |
-| v1.5 | Planned | Plugin Architecture |
-| v1.6 | Planned | Memory Refactor |
-| v1.7 | Planned | Goal Engine |
-| v1.8 | Planned | Vision Engine |
-| v1.9 | Planned | Autonomous Execution |
+| v1.4 | Stable | Capability Registry |
+| v1.5 | Stable | Plugin Architecture |
+| v1.6 | Stable | Memory Refactor |
+| v1.7 | Stable | Goal Engine |
+| v1.8 | Stable | Vision Engine |
+| v1.9 | Stable | Autonomous Execution |
 | v2.0 | Planned | AI Operating System |

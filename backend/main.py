@@ -22,6 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 import tools  # noqa: F401 — imports every tool module, triggering @action registration
 
+from agent.plugins import get_plugin_manager
 from app.api import chat_router, tts_router, health_router
 from app.dependencies import init_gemini
 from app.security import is_loopback_host, require_api_token
@@ -44,9 +45,11 @@ async def lifespan(application: FastAPI):
             HOST,
         )
     init_gemini()
+    get_plugin_manager().load_all()
     logger.info("All tools registered: %s", list(__import__("agent.registry", fromlist=["get_tool_names"]).get_tool_names()))
     yield
     # ── Shutdown ──────────────────────────────────────────────────────────
+    get_plugin_manager().unload_all()
     logger.info("Prerna backend shutting down.")
 
 

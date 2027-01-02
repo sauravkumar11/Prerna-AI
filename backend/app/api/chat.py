@@ -16,9 +16,14 @@ from agent.predictor import predict
 from agent.context import get_planner_context, get_persona_context
 from agent.intent_gate import looks_like_tool_request
 from agent.instant_engine import match as instant_match
+from agent.autonomy import get_autonomous_runner
+from agent.capabilities import get_capability_registry
+from agent.goal_engine import get_goal_engine
+from agent.plugins import get_plugin_manager
+from agent.vision_engine import get_vision_engine
 from agent.world_state import get_world_state
 from app import confirmations
-from app.models import ChatRequest
+from app.models import ChatRequest, GoalCreateRequest
 from app.persona import (
     build_chat_prompt,
     matches_sleep_intent,
@@ -31,6 +36,7 @@ from memory.memory_manager import (
     load_memory,
     add_conversation_turn,
     set_last_emotion,
+    search_memory,
 )
 from utils.logger import get_logger
 from utils.trace import new_trace
@@ -71,6 +77,104 @@ def _strip_memory_line(reply: str) -> tuple[str, str | None]:
 def get_state():
     """Return the current World State snapshot (protected by API token when enabled)."""
     return get_world_state().snapshot()
+
+
+@router.get("/capabilities")
+def get_capabilities(
+    domain: str | None = None,
+    tag: str | None = None,
+    platform: str | None = None,
+    q: str | None = None,
+):
+    """Return registered capabilities and domain summary (protected by API token)."""
+    registry = get_capability_registry()
+    items = registry.to_dict_list(domain=domain, tag=tag, platform=platform, query=q)
+    return {
+        "total": len(items),
+        "domains": registry.domains(),
+        "capabilities": items,
+    }
+
+
+@router.get("/plugins")
+def get_plugins():
+    """Return discovered/loaded/errored plugins (protected by API token when enabled)."""
+    plugins = get_plugin_manager().list_plugins()
+    return {
+        "total": len(plugins),
+        "plugins": plugins,
+    }
+
+
+@router.get("/memory/search")
+def memory_search(q: str = "", limit: int = 10):
+    """Search memory across long-term facts, conversations, actions, and mood events."""
+    bounded = max(1, min(50, limit))
+    results = search_memory(q, limit=bounded)
+    return {
+        "query": q,
+        "total": len(results),
+        "results": results,
+    }
+
+
+@router.get("/goals")
+def list_goals(status: str | None = None, limit: int = 25):
+    """List tracked goals (protected by API token when enabled)."""
+    bounded = max(1, min(100, limit))
+    goals = [g.to_dict() for g in get_goal_engine().list_goals(status=status, limit=bounded)]
+    return {"total": len(goals), "goals": goals}
+
+
+@router.post("/goals")
+def create_goal(request: GoalCreateRequest):
+    """Create a tracked goal (protected by API token when enabled)."""
+    goal = get_goal_engine().create_goal(
+        request.title,
+        description=request.description,
+        priority=request.priority,
+        max_attempts=request.max_attempts,
+    )
+    return goal.to_dict()
+
+
+@router.post("/goals/{goal_id}/cancel")
+def cancel_goal(goal_id: str):
+    """Cancel an active or pending goal (protected by API token when enabled)."""
+    goal = get_goal_engine().cancel_goal(goal_id)
+    if goal is None:
+        raise HTTPException(status_code=404, detail=f"Goal '{goal_id}' not found.")
+    return goal.to_dict()
+
+
+@router.get("/vision/status")
+def vision_status():
+    """Return honest Vision Engine backend availability (protected by API token)."""
+    return get_vision_engine().health_summary()
+
+
+@router.get("/autonomy/status")
+def autonomy_status():
+    """Return AutonomousRunner status and policy (protected by API token)."""
+    return get_autonomous_runner().status()
+
+
+@router.post("/autonomy/pause")
+def autonomy_pause():
+    """Pause autonomous goal execution (protected by API token)."""
+    return get_autonomous_runner().pause()
+
+
+@router.post("/autonomy/resume")
+def autonomy_resume():
+    """Resume autonomous goal execution from paused state (protected by API token)."""
+    return get_autonomous_runner().resume()
+
+
+@router.post("/autonomy/stop")
+def autonomy_stop():
+    """Stop (kill switch) autonomous goal execution (protected by API token)."""
+    return get_autonomous_runner().stop()
 
 
 @router.post("/chat")

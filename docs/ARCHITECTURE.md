@@ -2,7 +2,7 @@
 
 Current Version
 
-Prerna Core v1.3 (World State)
+Prerna Core v1.9 (Autonomous Execution)
 
 ## Philosophy
 
@@ -127,6 +127,89 @@ updated reactively via the `v1.2` Event Bus:
 - `GET /health` reports a lightweight `world_state` summary, and `GET /state`
   (token-protected when `PRERNA_API_TOKEN` is set) returns the deep-copied
   snapshot.
+
+---
+
+## Capability Registry (v1.4 — structured capability metadata & discovery)
+
+`agent/capabilities.py` layers a thread-safe `CapabilityRegistry` over
+`agent/registry.py` without modifying existing tool implementations:
+
+- `@action(...)` and `ToolAction` accept optional `domain`, `tags`, and
+  `platforms` metadata while keeping all existing decorators compatible.
+- Built-in tools are classified via `_TOOL_METADATA` into domains
+  (`communication`, `media`, `files`, `productivity`, `browser`, `search`,
+  `system`, `developer`) and platform targets (`win32` vs `all`), with
+  `source="builtin"` ready for `v1.5` plugins.
+- `GET /capabilities` (token-protected when `PRERNA_API_TOKEN` is set) exposes
+  filtered/searchable capabilities, and `GET /health` reports domain totals.
+
+---
+
+## Plugin Architecture (v1.5 — fault-isolated, manifest-driven plugins)
+
+`agent/plugins.py` loads local plugins from `PLUGINS_DIR` (`plugin.json` +
+entry module) into a scoped `PluginContext`:
+
+- Plugins register capabilities (`source="plugin:<name>"`) into
+  `agent.registry` without colliding with built-in tool namespaces, subscribe
+  to Event Bus events, and read `WorldState` snapshots.
+- Broken manifests, path-traversal entries, and exceptions inside `register(ctx)`
+  are isolated as `status="error"` without affecting startup or other plugins.
+- `main.py` loads plugins on startup and unloads on shutdown; `GET /plugins`
+  and `GET /health` expose plugin status.
+
+---
+
+## Memory Refactor (v1.6 — race-free JsonStore, Event Bus sync, search)
+
+`memory/store.py` provides `JsonStore` (single `RLock` around read-modify-write
+`update()`, atomic writes, and corrupt-file backup recovery) and
+`emit_memory_updated()`:
+
+- `memory/memory_manager.py` and `memory/mood_state.py` delegate persistence to
+  `JsonStore` while keeping all legacy functions and path globals intact.
+- Mutations publish `EventType.MEMORY_UPDATED` into `agent.event_bus`.
+- `search_memory()` enables ranked keyword recall across long-term facts,
+  conversations, activity logs, and mood events (exposed via token-protected
+  `GET /memory/search`, with non-leaky counts in `GET /health`).
+
+---
+
+## Goal Engine (v1.7 — persistent tracked goals)
+
+`agent/goal_engine.py` adds a `JsonStore`-backed `GoalEngine` layered over
+`agent/goal_loop.py`:
+
+- Tracks goals through `pending`, `in_progress`, `waiting_confirmation`,
+  `completed`, `failed`, and `cancelled` in `goals.json`.
+- Emits `EventType.TASK_COMPLETED` on terminal transitions to keep `WorldState`
+  in sync.
+- Exposed via token-protected `GET /goals`, `POST /goals`, and
+  `POST /goals/{goal_id}/cancel`, with summary counts in `GET /health`.
+
+---
+
+## Vision Engine (v1.8 — unified UIA + OCR observation layer)
+
+`agent/vision_engine.py` unifies `agent/ui_vision.py` (Tier 1 semantic UI
+Automation) and `agent/ocr.py` (Tier 2 Tesseract OCR fallback):
+
+- Returns structured `VisionObservation` objects with honest `source`
+  (`"uia" | "ocr" | "none"`) and never guesses coordinates or fabricates text.
+- Exposed via token-protected `GET /vision/status` and `GET /health`.
+
+---
+
+## Autonomous Execution (v1.9 — bounded, confirmation-safe goal runner)
+
+`agent/autonomy.py` provides `AutonomousRunner` and `AutonomousPolicy`:
+
+- Picks pending `GoalEngine` goals by priority (`high` > `normal` > `low`).
+- Enforces `max_goals_per_tick`, `max_ticks_per_session`, `pause()`, `resume()`,
+  and `stop()` (kill switch), and never auto-bypasses confirmation gates.
+- Exposed via token-protected `/autonomy/status`, `/autonomy/pause`,
+  `/autonomy/resume`, `/autonomy/stop`, and `GET /health`.
 
 ---
 

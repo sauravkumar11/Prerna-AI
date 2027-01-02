@@ -1,66 +1,38 @@
 """
-Mood State
-==========
+Mood State (v1.6 Refactored)
+============================
 Persistent, decaying emotional context — the functional difference between
 "she picked a mood-tag for this one reply" and "she's actually been in a
 mood, and she remembers why."
 
-IMPORTANT / honesty note: this does not give Prerna subjective feelings.
-It's a state machine that makes her *responses* consistently track context
-over time instead of resetting blank every turn — the same kind of thing a
-good customer-support rep or friend does by remembering how a conversation
-has been going, not evidence of inner experience. Nothing in this module
-should be used to have her claim "I feel X" as a fact about herself; it
-should only shape tone, warmth, and what she chooses to bring up.
-
-State tracked:
-  - valence   (-1..1)  how the conversation has generally been going
-  - energy    (-1..1)  low = tired/subdued, high = excited/animated
-  - closeness ( 0..1)  slowly-built familiarity; rises with consistent
-                        positive interaction, never swings hard on one turn
-  - last_interaction_ts
-
-All three decay toward neutral over time (an emotional beat from a rough
-conversation three days ago shouldn't still be coloring tone today), while
-`closeness` decays far slower than valence/energy — trust built over many
-conversations shouldn't evaporate just because a day passed.
-
-Notable events (interview, exam, illness, a big win, something he's
-stressed about) are stored separately with a timestamp and a `resolved`
-flag, so she can naturally follow up ("how'd the interview go?") without
-needing to be told to remember it, and stop bringing it up once it's
-resolved or too old.
+v1.6 refactor:
+- Delegates persistence & read-modify-write locking to `memory.store.JsonStore`
+  so concurrent mood/event updates are atomic and corrupt mood_state.json files
+  are backed up cleanly.
+- Emits `EventType.MEMORY_UPDATED` when mood or events change.
 """
 
 from __future__ import annotations
 
-import json
-import threading
+import copy
 import time
 from typing import Any, Dict, List, Optional
 
 from config.settings import MEMORY_DIR
-from utils.atomic_io import atomic_write_json
+from memory.store import JsonStore, emit_memory_updated
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
 
 MOOD_FILE = MEMORY_DIR / "mood_state.json"
-_lock = threading.Lock()
 
-# Decay half-lives, in hours — how long until a deviation from neutral has
-# roughly halved. Tuned so a single bad exchange doesn't linger for days,
-# but closeness (trust) is sticky.
 _VALENCE_HALF_LIFE_H = 6.0
 _ENERGY_HALF_LIFE_H = 4.0
-_CLOSENESS_HALF_LIFE_H = 24.0 * 14  # ~2 weeks to meaningfully fade
+_CLOSENESS_HALF_LIFE_H = 24.0 * 14
 
 _MAX_EVENTS = 25
-_EVENT_STALE_DAYS = 10  # stop surfacing an unresolved event after this long
+_EVENT_STALE_DAYS = 10
 
-# Rough per-tag nudge applied to (valence, energy) when Prerna uses a given
-# emotion tag in a reply — small, so it takes a consistent pattern across a
-# conversation to actually shift her mood, not one message.
 _TAG_DELTAS: Dict[str, tuple[float, float]] = {
     "EXCITED":   (0.15, 0.20),
     "PLAYFUL":   (0.10, 0.10),
@@ -77,25 +49,30 @@ _DEFAULT_STATE: Dict[str, Any] = {
     "energy": 0.0,
     "closeness": 0.1,
     "last_interaction_ts": None,
-    "events": [],  # [{"text": str, "created_ts": float, "resolved": bool}]
+    "events": [],
 }
 
 
+def _default_state() -> Dict[str, Any]:
+    return copy.deepcopy(_DEFAULT_STATE)
+
+
+_mood_store = JsonStore(lambda: MOOD_FILE, dict, _default_state, indent=2)
+
+
+def _merge_defaults(data: Dict[str, Any]) -> Dict[str, Any]:
+    merged = {**_default_state(), **data}
+    events = data.get("events")
+    merged["events"] = list(events) if isinstance(events, list) else []
+    return merged
+
+
 def _load() -> Dict[str, Any]:
-    try:
-        with open(MOOD_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        # Backward/forward compatible — fill in any missing keys.
-        merged = {**_DEFAULT_STATE, **data}
-        merged["events"] = data.get("events", [])
-        return merged
-    except Exception:
-        return dict(_DEFAULT_STATE)
+    return _merge_defaults(_mood_store.read())
 
 
 def _save(state: Dict[str, Any]) -> None:
-    with _lock:
-        atomic_write_json(MOOD_FILE, state, indent=2, ensure_ascii=False)
+    _mood_store.write(state)
 
 
 def _decay_value(value: float, hours_elapsed: float, half_life_h: float, floor: float = 0.0) -> float:
@@ -120,60 +97,66 @@ def _apply_decay(state: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def get_mood() -> Dict[str, Any]:
-    """Current mood, with time-decay already applied. Safe to call often —
-    decay is computed on read, not on a background timer."""
-    state = _load()
-    return _apply_decay(state)
+    """Current mood, with time-decay already applied."""
+    return _apply_decay(_load())
 
 
 def update_from_tag(tag: str, closeness_bump: float = 0.01) -> Dict[str, Any]:
-    """Nudge mood after Prerna's reply used a given emotion tag. Small,
-    bounded moves — a real mood shift takes a pattern of turns, not one."""
-    state = _apply_decay(_load())
-
+    """Nudge mood atomically after Prerna's reply used a given emotion tag."""
     dv, de = _TAG_DELTAS.get((tag or "").upper(), (0.0, 0.0))
-    state["valence"] = max(-1.0, min(1.0, state["valence"] + dv))
-    state["energy"] = max(-1.0, min(1.0, state["energy"] + de))
-    state["closeness"] = max(0.0, min(1.0, state["closeness"] + closeness_bump))
-    state["last_interaction_ts"] = time.time()
 
-    _save(state)
-    return state
+    def _mutate(raw: Dict[str, Any]) -> Dict[str, Any]:
+        state = _apply_decay(_merge_defaults(raw))
+        state["valence"] = max(-1.0, min(1.0, state["valence"] + dv))
+        state["energy"] = max(-1.0, min(1.0, state["energy"] + de))
+        state["closeness"] = max(0.0, min(1.0, state["closeness"] + closeness_bump))
+        state["last_interaction_ts"] = time.time()
+        return state
+
+    updated = _mood_store.update(_mutate)
+    emit_memory_updated("mood", {"tag": (tag or "").upper()})
+    return updated
 
 
 def remember_event(text: str) -> None:
-    """Record a notable emotional event (interview, exam, illness, a win —
-    anything worth naturally following up on later)."""
+    """Record a notable emotional event atomically."""
     if not text or not text.strip():
         return
-    state = _load()
-    events: List[Dict[str, Any]] = state.get("events", [])
-    events.append({"text": text.strip(), "created_ts": time.time(), "resolved": False})
-    state["events"] = events[-_MAX_EVENTS:]
-    _save(state)
-    logger.info("Mood: remembered event — %s", text.strip())
+    clean = text.strip()
+
+    def _mutate(raw: Dict[str, Any]) -> Dict[str, Any]:
+        state = _merge_defaults(raw)
+        events: List[Dict[str, Any]] = state["events"]
+        events.append({"text": clean, "created_ts": time.time(), "resolved": False})
+        state["events"] = events[-_MAX_EVENTS:]
+        return state
+
+    _mood_store.update(_mutate)
+    emit_memory_updated("mood_event", {"action": "remember"})
+    logger.info("Mood: remembered event — %s", clean)
 
 
 def resolve_event(index_or_text: Any) -> None:
-    """Mark an event resolved so it stops surfacing as a follow-up."""
-    state = _load()
-    events = state.get("events", [])
+    """Mark an event resolved atomically so it stops surfacing as a follow-up."""
 
-    if isinstance(index_or_text, int):
-        if 0 <= index_or_text < len(events):
-            events[index_or_text]["resolved"] = True
-    else:
-        for ev in events:
-            if ev.get("text") == index_or_text:
-                ev["resolved"] = True
+    def _mutate(raw: Dict[str, Any]) -> Dict[str, Any]:
+        state = _merge_defaults(raw)
+        events = state["events"]
+        if isinstance(index_or_text, int):
+            if 0 <= index_or_text < len(events):
+                events[index_or_text]["resolved"] = True
+        else:
+            for ev in events:
+                if ev.get("text") == index_or_text:
+                    ev["resolved"] = True
+        return state
 
-    state["events"] = events
-    _save(state)
+    _mood_store.update(_mutate)
+    emit_memory_updated("mood_event", {"action": "resolve"})
 
 
 def get_open_events(max_items: int = 3) -> List[str]:
-    """Unresolved, not-too-stale events — candidates for a natural
-    follow-up ("how'd the interview go?"). Most recent first."""
+    """Unresolved, not-too-stale events — most recent first."""
     state = _load()
     now = time.time()
     cutoff = now - (_EVENT_STALE_DAYS * 86400)
@@ -185,8 +168,7 @@ def get_open_events(max_items: int = 3) -> List[str]:
 
 
 def describe_mood(state: Optional[Dict[str, Any]] = None) -> str:
-    """Short natural-language mood summary for the prompt — not for
-    display to the user, just context for the model."""
+    """Short natural-language mood summary for the prompt."""
     state = state or get_mood()
     v, e, c = state["valence"], state["energy"], state["closeness"]
 

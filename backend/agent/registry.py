@@ -21,7 +21,7 @@ import functools
 import inspect
 from utils.logger import get_logger
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 logger = get_logger(__name__)
 
@@ -90,6 +90,10 @@ class ToolAction:
     dangerous: bool = False  # requires user confirmation (delete/shutdown/etc.)
     verify: Optional[Callable] = None
     max_retries: int = 0
+    domain: Optional[str] = None
+    tags: List[str] = field(default_factory=list)
+    platforms: Tuple[str, ...] = ("all",)
+    source: str = "builtin"
 @dataclass
 class Tool:
     name: str
@@ -139,6 +143,10 @@ def action(
     # NEW
     verify: Optional[Callable] = None,
     max_retries: int = 0,
+    domain: Optional[str] = None,
+    tags: Optional[List[str]] = None,
+    platforms: Optional[Tuple[str, ...]] = None,
+    source: str = "builtin",
 ):
     """
     Register a tool action.
@@ -166,6 +174,10 @@ def action(
 
                 verify=verify,
                 max_retries=max_retries,
+                domain=domain,
+                tags=list(tags or []),
+                platforms=tuple(platforms or ("all",)),
+                source=source,
             )
         )
 
@@ -184,6 +196,11 @@ def get_tool_names() -> List[str]:
 
 def get_tool(tool_name: str) -> Optional[Tool]:
     return _REGISTRY.get(tool_name)
+
+
+def unregister_tool(tool_name: str) -> bool:
+    """Remove a tool (e.g. when unloading a plugin). Returns True if removed."""
+    return _REGISTRY.pop(tool_name, None) is not None
 
 
 def call_handler(handler: Callable, args: Dict[str, Any]) -> ToolResult:

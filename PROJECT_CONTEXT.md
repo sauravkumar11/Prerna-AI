@@ -26,13 +26,13 @@ The architecture is designed to grow incrementally while keeping every version s
 
 # Current Version
 
-Prerna Core v1.3 (World State)
+Prerna Core v1.9 (Autonomous Execution)
 
 Status:
 Stable Development
 
 Current Milestone:
-v1.3 - World State integration (next: v1.4 Capability Registry)
+v1.9 - Autonomous Execution (next: v2.0 Prerna AI Operating System)
 
 ---
 
@@ -71,13 +71,13 @@ Current Components
 - Performance Monitoring
 - Event Bus
 - World State
-
-Future Components
-
 - Capability Registry
 - Plugin System
 - Goal Engine
 - Vision Engine
+
+Future Components
+
 - Knowledge Graph
 
 ---
