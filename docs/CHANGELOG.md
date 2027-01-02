@@ -6,6 +6,31 @@ cause (what was actually wrong) and the fix — not just "fixed a bug."
 
 ---
 
+## Prerna Core v2.0 — Prerna AI Operating System
+
+Scope: unify all Core v1.x subsystems behind a single kernel facade
+(`agent/os_core.py`) with cohesive boot/shutdown lifecycle and operational
+introspection endpoints, preserving all existing APIs and tools unchanged.
+
+### What was added
+- **`agent/os_core.py`** — `CORE_VERSION = "2.0.0"`, `PrernaOS`, `get_os()`,
+  `reset_os()`:
+  - `boot()`: initializes Event Bus + World State, loads plugins safely, syncs
+    `CapabilityRegistry`, and refreshes `intent_gate` vocabulary.
+  - `shutdown()`: stops `AutonomousRunner`, unloads plugins, and drains the
+    Event Bus gracefully.
+  - `status()` and `overview()`: unified introspection across `event_bus`,
+    `world_state`, `capabilities`, `plugins`, `memory`, `goals`, `vision`, and
+    `autonomy`.
+- **Lifecycle, API & Health wiring:**
+  - `main.py`: calls `get_os().boot()` / `get_os().shutdown()` in `lifespan`.
+  - `app/api/chat.py`: added token-protected `GET /os/status` and
+    `GET /os/overview`.
+  - `app/api/health.py`: added `version: "2.0.0"` to `GET /health`.
+- **Tests:** `backend/tests/test_os_core.py`.
+
+---
+
 ## Prerna Core v1.9 — Autonomous Execution
 
 Scope: introduce a bounded, confirmation-safe **Autonomous Execution** runner

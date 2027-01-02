@@ -4,7 +4,7 @@ Prerna is a Windows-focused AI desktop companion with a FastAPI backend, React f
 
 ## Current status
 
-- **Version baseline:** Prerna Core **v1.2** (Event Bus foundation phase, active development)
+- **Version baseline:** Prerna Core **v2.0** (AI Operating System kernel unifying Event Bus, World State, Capability Registry, Plugins, Refactored Memory, Goal Engine, Vision Engine, and bounded Autonomous Execution)
 - **Platform focus:** Windows 10/11 for full automation features
 - **Linux/macOS:** useful for backend/frontend development and most unit tests, but not full desktop automation behavior
 

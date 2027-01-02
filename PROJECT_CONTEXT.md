@@ -26,13 +26,13 @@ The architecture is designed to grow incrementally while keeping every version s
 
 # Current Version
 
-Prerna Core v1.9 (Autonomous Execution)
+Prerna Core v2.0 (Prerna AI Operating System)
 
 Status:
-Stable Development
+Stable Release
 
 Current Milestone:
-v1.9 - Autonomous Execution (next: v2.0 Prerna AI Operating System)
+v2.0 - Unified PrernaOS kernel facade across all v1.2–v1.9 subsystems
 
 ---
 

@@ -19,6 +19,7 @@ from agent.instant_engine import match as instant_match
 from agent.autonomy import get_autonomous_runner
 from agent.capabilities import get_capability_registry
 from agent.goal_engine import get_goal_engine
+from agent.os_core import get_os
 from agent.plugins import get_plugin_manager
 from agent.vision_engine import get_vision_engine
 from agent.world_state import get_world_state
@@ -175,6 +176,18 @@ def autonomy_resume():
 def autonomy_stop():
     """Stop (kill switch) autonomous goal execution (protected by API token)."""
     return get_autonomous_runner().stop()
+
+
+@router.get("/os/status")
+def os_status():
+    """Return unified PrernaOS v2.0 subsystem status (protected by API token)."""
+    return get_os().status()
+
+
+@router.get("/os/overview")
+def os_overview():
+    """Return full PrernaOS v2.0 operational snapshot (protected by API token)."""
+    return get_os().overview()
 
 
 @router.post("/chat")

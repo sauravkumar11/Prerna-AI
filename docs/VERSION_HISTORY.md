@@ -15,4 +15,4 @@
 | v1.7 | Stable | Goal Engine |
 | v1.8 | Stable | Vision Engine |
 | v1.9 | Stable | Autonomous Execution |
-| v2.0 | Planned | AI Operating System |
+| v2.0 | Stable | AI Operating System |

@@ -2,7 +2,7 @@
 
 Current Version
 
-Prerna Core v1.9 (Autonomous Execution)
+Prerna Core v2.0 (Prerna AI Operating System)
 
 ## Philosophy
 
@@ -210,6 +210,20 @@ Automation) and `agent/ocr.py` (Tier 2 Tesseract OCR fallback):
   and `stop()` (kill switch), and never auto-bypasses confirmation gates.
 - Exposed via token-protected `/autonomy/status`, `/autonomy/pause`,
   `/autonomy/resume`, `/autonomy/stop`, and `GET /health`.
+
+---
+
+## Prerna AI Operating System (v2.0 — unified kernel facade)
+
+`agent/os_core.py` provides `PrernaOS` (`get_os()`) as the unified lifecycle
+and introspection entry point over Event Bus, World State, Capability Registry,
+Plugin Architecture, Refactored Memory, Goal Engine, Vision Engine, and
+Autonomous Execution:
+
+- `main.py` calls `get_os().boot()` on startup and `get_os().shutdown()` on
+  shutdown (autonomy remains explicitly opt-in).
+- Exposed via token-protected `GET /os/status`, `GET /os/overview`, and
+  `version: "2.0.0"` in `GET /health`.
 
 ---
 
