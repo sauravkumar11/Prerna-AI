@@ -134,6 +134,7 @@ def health():
     return {
         "status": "ok" if overall_ok else "degraded",
         "service": "prerna-backend",
+        "version": "2.0.0",
         "checks": checks,
     }
 

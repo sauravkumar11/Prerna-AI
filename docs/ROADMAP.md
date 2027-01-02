@@ -54,9 +54,13 @@ Development follows an incremental architecture. Large rewrites are intentionall
 
 - Autonomous Execution
 
+### v2.0
+
+- Prerna AI Operating System
+
 ---
 
-## Next
+## Completed Milestones Summary
 
 ### v1.1.1
 
@@ -69,7 +73,3 @@ Reliability & Type Safety
 ### v1.1.3
 
 Dependency Cleanup
-
-### v2.0
-
-Prerna AI Operating System
