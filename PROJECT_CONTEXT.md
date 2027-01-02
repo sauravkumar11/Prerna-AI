@@ -26,13 +26,13 @@ The architecture is designed to grow incrementally while keeping every version s
 
 # Current Version
 
-Prerna Core v1.8 (Vision Engine)
+Prerna Core v1.9 (Autonomous Execution)
 
 Status:
 Stable Development
 
 Current Milestone:
-v1.8 - Vision Engine (next: v1.9 Autonomous Execution)
+v1.9 - Autonomous Execution (next: v2.0 Prerna AI Operating System)
 
 ---
 

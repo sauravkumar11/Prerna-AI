@@ -14,5 +14,5 @@
 | v1.6 | Stable | Memory Refactor |
 | v1.7 | Stable | Goal Engine |
 | v1.8 | Stable | Vision Engine |
-| v1.9 | Planned | Autonomous Execution |
+| v1.9 | Stable | Autonomous Execution |
 | v2.0 | Planned | AI Operating System |

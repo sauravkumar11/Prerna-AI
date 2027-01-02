@@ -2,7 +2,7 @@
 
 Current Version
 
-Prerna Core v1.8 (Vision Engine)
+Prerna Core v1.9 (Autonomous Execution)
 
 ## Philosophy
 
@@ -198,6 +198,18 @@ Automation) and `agent/ocr.py` (Tier 2 Tesseract OCR fallback):
 - Returns structured `VisionObservation` objects with honest `source`
   (`"uia" | "ocr" | "none"`) and never guesses coordinates or fabricates text.
 - Exposed via token-protected `GET /vision/status` and `GET /health`.
+
+---
+
+## Autonomous Execution (v1.9 — bounded, confirmation-safe goal runner)
+
+`agent/autonomy.py` provides `AutonomousRunner` and `AutonomousPolicy`:
+
+- Picks pending `GoalEngine` goals by priority (`high` > `normal` > `low`).
+- Enforces `max_goals_per_tick`, `max_ticks_per_session`, `pause()`, `resume()`,
+  and `stop()` (kill switch), and never auto-bypasses confirmation gates.
+- Exposed via token-protected `/autonomy/status`, `/autonomy/pause`,
+  `/autonomy/resume`, `/autonomy/stop`, and `GET /health`.
 
 ---
 

@@ -50,6 +50,10 @@ Development follows an incremental architecture. Large rewrites are intentionall
 
 - Vision Engine
 
+### v1.9
+
+- Autonomous Execution
+
 ---
 
 ## Next
@@ -65,10 +69,6 @@ Reliability & Type Safety
 ### v1.1.3
 
 Dependency Cleanup
-
-### v1.9
-
-Autonomous Execution
 
 ### v2.0
 

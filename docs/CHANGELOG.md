@@ -6,6 +6,28 @@ cause (what was actually wrong) and the fix — not just "fixed a bug."
 
 ---
 
+## Prerna Core v1.9 — Autonomous Execution
+
+Scope: introduce a bounded, confirmation-safe **Autonomous Execution** runner
+(`agent/autonomy.py`) that orchestrates pending goals from `GoalEngine` (`v1.7`)
+under explicit policy limits and pause/resume/kill-switch controls.
+
+### What was added
+- **`agent/autonomy.py`** — `AutonomousPolicy`, `AutonomousRunner`,
+  `get_autonomous_runner()`, `reset_autonomous_runner()`:
+  - Selects pending goals by priority (`high` > `normal` > `low`, oldest first).
+  - Enforces `max_goals_per_tick`, `max_ticks_per_session`, and
+    `allow_dangerous=False` by default so confirmation gates always pause in
+    `waiting_confirmation` for human approval.
+  - Provides explicit `pause()`, `resume()`, and `stop()` (kill switch) controls.
+- **API & Health wiring:**
+  - `app/api/chat.py`: added token-protected `GET /autonomy/status`,
+    `POST /autonomy/pause`, `POST /autonomy/resume`, and `POST /autonomy/stop`.
+  - `app/api/health.py`: added `autonomy` summary to `GET /health`.
+- **Tests:** `backend/tests/test_autonomy.py`.
+
+---
+
 ## Prerna Core v1.8 — Vision Engine
 
 Scope: introduce a unified, honest **Vision Engine** facade

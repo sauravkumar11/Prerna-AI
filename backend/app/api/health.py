@@ -106,6 +106,14 @@ def _check_vision() -> dict:
         return {"status": "error", "detail": str(exc)}
 
 
+def _check_autonomy() -> dict:
+    try:
+        from agent.autonomy import get_autonomous_runner
+        return get_autonomous_runner().health_summary()
+    except Exception as exc:
+        return {"status": "error", "detail": str(exc)}
+
+
 @router.get("/health")
 def health():
     checks = {
@@ -117,6 +125,7 @@ def health():
         "plugins": _check_plugins(),
         "goals": _check_goals(),
         "vision": _check_vision(),
+        "autonomy": _check_autonomy(),
     }
     overall_ok = all(
         c.get("status") in ("ready", "ok", "attached", "not_started")

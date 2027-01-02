@@ -16,6 +16,7 @@ from agent.predictor import predict
 from agent.context import get_planner_context, get_persona_context
 from agent.intent_gate import looks_like_tool_request
 from agent.instant_engine import match as instant_match
+from agent.autonomy import get_autonomous_runner
 from agent.capabilities import get_capability_registry
 from agent.goal_engine import get_goal_engine
 from agent.plugins import get_plugin_manager
@@ -150,6 +151,30 @@ def cancel_goal(goal_id: str):
 def vision_status():
     """Return honest Vision Engine backend availability (protected by API token)."""
     return get_vision_engine().health_summary()
+
+
+@router.get("/autonomy/status")
+def autonomy_status():
+    """Return AutonomousRunner status and policy (protected by API token)."""
+    return get_autonomous_runner().status()
+
+
+@router.post("/autonomy/pause")
+def autonomy_pause():
+    """Pause autonomous goal execution (protected by API token)."""
+    return get_autonomous_runner().pause()
+
+
+@router.post("/autonomy/resume")
+def autonomy_resume():
+    """Resume autonomous goal execution from paused state (protected by API token)."""
+    return get_autonomous_runner().resume()
+
+
+@router.post("/autonomy/stop")
+def autonomy_stop():
+    """Stop (kill switch) autonomous goal execution (protected by API token)."""
+    return get_autonomous_runner().stop()
 
 
 @router.post("/chat")
